@@ -1412,6 +1412,8 @@
     addNotice: addNotice,
     getNotices: function () { return notices.slice(); },
     getNoticeItems: function () { return JSON.parse(JSON.stringify(noticeItems)); },
+    openAdmin: openAdmin,
+    closeAdmin: closeAdmin,
     getMe: function () { return me ? JSON.parse(JSON.stringify(me)) : null; },
     presence: function () {
       var p = computePresence();
