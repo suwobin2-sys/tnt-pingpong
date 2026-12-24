@@ -1,0 +1,95 @@
+/* =========================================================================
+   TNT 탁구장 출석 앱 — 서비스워커 (sw.js)
+   - 하는 일: 앱을 이루는 파일(index.html·app.css·app.js·data.js·manifest·아이콘·폰트)을
+     휴대폰 캐시에 넣어 두어, 전파가 약하거나 끊겨도 앱이 열리게 하고
+     Chrome 이 «홈 화면에 추가»(설치)를 허용하는 조건을 채웁니다.
+   - 설치(install) : 핵심 파일을 모두 캐시에 넣음
+   - 가져오기(fetch): 같은 주소의 GET 요청만 다룸 — 캐시 먼저 보여 주고,
+     뒤에서 최신본을 한 번 더 받아 캐시를 바꿔 둠(네트워크가 끊기면 캐시를 그대로 씀).
+     · 구글 장부(script.google.com의 Apps Script)처럼 다른 주소로 가는 요청은
+       손대지 않고 그대로 통과 — 회원·태그 데이터는 절대 캐시하지 않음.
+     · POST 등 GET이 아닌 요청도 그대로 통과.
+   - 활성화(activate): 예전 이름의 캐시를 지움
+   ⚠ 앱 파일(index.html·app.css·app.js·data.js·아이콘·폰트)을 고쳐 배포할 때는
+     아래 CACHE_VERSION 을 하나 올릴 것 (예 tnt-pingpong-v1 → v2).
+     그래야 이미 설치된 휴대폰이 새 판을 받습니다.
+   ========================================================================= */
+var CACHE_VERSION = 'tnt-pingpong-v1';
+
+// 캐시에 미리 넣어 둘 핵심 파일 (모두 이 폴더 기준 상대경로)
+var CORE_FILES = [
+  './',
+  './index.html',
+  './app.css',
+  './app.js',
+  './data.js',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './fonts/PretendardVariable.woff2'
+];
+
+self.addEventListener('install', function (event) {
+  event.waitUntil(
+    caches.open(CACHE_VERSION)
+      .then(function (cache) { return cache.addAll(CORE_FILES); })
+      .then(function () { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    caches.keys()
+      .then(function (names) {
+        return Promise.all(names.map(function (name) {
+          if (name !== CACHE_VERSION) return caches.delete(name);
+          return null;
+        }));
+      })
+      .then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener('fetch', function (event) {
+  var req = event.request;
+  if (req.method !== 'GET') return;                 // POST 등은 그대로 통과
+
+  var url;
+  try { url = new URL(req.url); } catch (e) { return; }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+  if (url.origin !== self.location.origin) return;  // 구글 장부(Apps Script) 등 다른 주소는 건드리지 않음
+
+  // 이 서비스워커가 맡은 폴더(…/tnt-pingpong/) 안의 파일만 다룸
+  var scopePath;
+  try { scopePath = new URL(self.registration.scope).pathname; } catch (e) { scopePath = null; }
+  if (scopePath && url.pathname.indexOf(scopePath) !== 0) return;
+
+  event.respondWith(cacheFirst(req));
+});
+
+// 캐시 우선: 캐시에 있으면 바로 그걸 주고, 뒤에서 최신본을 받아 캐시를 갱신.
+// 캐시에 없으면 네트워크로 받아 캐시에 저장. 네트워크도 실패하면(화면 열기라면) index.html 캐시를 보여 줌.
+function cacheFirst(req) {
+  var isNav = req.mode === 'navigate';
+  var key = isNav ? './index.html' : req;           // ?tag=1 로 열어도 index.html 캐시를 씀
+
+  return caches.open(CACHE_VERSION).then(function (cache) {
+    return cache.match(key, isNav ? { ignoreSearch: true } : undefined).then(function (hit) {
+      var net = fetch(req).then(function (res) {
+        if (res && res.ok && res.type === 'basic') cache.put(key, res.clone());
+        return res;
+      });
+
+      if (hit) {
+        net.catch(function () { /* 최신본 갱신 실패는 조용히 넘김 — 캐시를 계속 씀 */ });
+        return hit;
+      }
+      return net.catch(function () {
+        if (isNav) {
+          return cache.match('./index.html').then(function (h) { return h || Response.error(); });
+        }
+        return Response.error();
+      });
+    });
+  });
+}

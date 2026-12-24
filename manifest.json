@@ -1,0 +1,27 @@
+{
+  "name": "TNT 탁구장",
+  "short_name": "TNT 탁구장",
+  "description": "TNT 탁구장 NFC·QR 출석 앱 — 짝 태그로 출석·현황·순위를 봅니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF6E8",
+  "theme_color": "#CC470C",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

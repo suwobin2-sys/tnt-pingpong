@@ -1369,6 +1369,13 @@
     fillTickerText();
     bindEvents();
 
+    // 홈 화면 앱(PWA) — 서비스워커 등록(설치 조건). 파일이 없거나 실패해도 앱 동작에는 영향 없음
+    if ('serviceWorker' in navigator) {
+      try {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      } catch (e) {}
+    }
+
     var tapped = tapFromUrl();          // NFC·QR 주소(?tag=1)로 열렸는지
     if (tapped) stripTagParam();        // 먼저 주소에서 ?tag=1을 지움 → 새로고침해도 다시 찍지 않음
 
