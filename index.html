@@ -282,6 +282,37 @@
     </div>
   </div>
 
+  <!-- ================= 숨은 공지 관리 시트 (사장님 전용) =================
+       여는 문: 화면 머리글 오른쪽 칩(.hright .chip)을 1.5초 안에 3번 연속 탭
+       일반 회원 화면에는 버튼·글자·아이콘을 따로 두지 않음 -->
+  <div class="sheet-backdrop" id="admin-backdrop" hidden>
+    <div class="sheet admin-sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+      <div class="sheet-head">
+        <span id="admin-title">공지 관리</span>
+        <button type="button" class="sheet-close" id="admin-close" aria-label="닫기">✕</button>
+      </div>
+
+      <!-- 1) 잠금 화면: 관리자 비밀번호 4자리 -->
+      <div id="admin-lock">
+        <label class="admin-label" for="admin-pin">관리자 비밀번호 4자리</label>
+        <input class="input admin-pin" id="admin-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+        <p class="form-msg" id="admin-msg" role="alert" hidden></p>
+        <button type="button" class="sheet-ok" id="admin-ok" disabled>확인</button>
+      </div>
+
+      <!-- 2) 관리 화면: 현재 공지 목록 + 새 공지 -->
+      <div id="admin-manage" hidden>
+        <div class="admin-sec"><span>현재 공지</span><span class="admin-max">최신순 · 최대 3줄</span></div>
+        <ul class="admin-list" id="admin-list"></ul>
+        <div class="admin-sec"><span>새 공지</span><span class="admin-count" id="admin-count">0/30</span></div>
+        <input class="input" id="admin-new" type="text" maxlength="30" autocomplete="off" placeholder="예) 내일은 저녁 7시에 엽니다" enterkeyhint="done">
+        <button type="button" class="sheet-ok" id="admin-add" disabled>등록</button>
+        <p class="admin-note">4번째를 올리면 가장 오래된 줄이 자동으로 지워집니다</p>
+        <button type="button" class="admin-done" id="admin-done">닫기</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </div>
 

@@ -18,6 +18,9 @@
        «방금 한 것 취소» 작은 버튼(3분 안)으로 잘못 찍은 태그를 되돌림.
    - 중복 막기 (#108746): 같은 사람이 3분 안에 다시 찍으면 «방금 한 태그»로 보고 무시
        (QR·NFC 둘 다 찍어도 한 번만 기록).
+   - 숨은 공지 관리(2026-12-24): 화면 머리글 오른쪽 칩(.hright .chip)을 1.5초 안에 3번 연속 탭 → 공지 관리 시트.
+       관리자 4자리 비밀번호(admin_check)로 잠금을 열고, 공지 추가(notice_add)·삭제(notice_del)는 공용 «공지» 시트에 저장.
+       비번은 인증한 동안에만 메모리에 두고 시트를 닫으면 지움. 일반 회원 화면에는 아무 표시도 두지 않음.
    - 공용 장부(2026-12-24): 앱이 켜질 때 Apps Script 웹앱(action=state)에서 회원·태그를 받아 씁니다.
        · 서버가 되면: 회원·태그·현황·순위·상세를 모두 서버 값으로 계산 (등록=register · 태그=tag · 취소=undo)
        · 서버가 안 되면(또는 주소에 ?demo=1): data.js의 «데모» 데이터로 돌아가고 화면 오른쪽 위에 «데모» 표시
@@ -103,7 +106,8 @@
   // ---------------------------------------------------------------- 저장된 값
   var me = loadMe();
   var tagStore = loadTags();
-  var notices = loadNotices();
+  var noticeItems = loadNotices();     // [{id, text, ts}] — 서버 모드: «공지» 시트 값 · 데모: 예시 3줄
+  var notices = noticeItems.map(function (n) { return n.text; });   // 전광판에 흐르는 글자
   var rankSel = { period: 'month', crit: 'count' };
   var openCards = {};        // 카드 명단 펼침 상태 (all · current · left)
   var noticePaused = false;  // 공지 전광판 멈춤 (두 화면 공용)
@@ -179,6 +183,7 @@
     });
     SERVER.mode = 'server';
     rebuildForServer();
+    setNoticesFromItems(normalizeNoticeItems(data.notices));   // «공지» 시트 → 전광판 (최신순 최대 3줄)
   }
   // 앱이 켜질 때 action=state 한 번 — 성공하면 서버 모드, 실패(또는 8초 넘김)면 데모 모드
   function loadServerState(done) {
@@ -247,14 +252,34 @@
         var arr = JSON.parse(raw);
         if (Array.isArray(arr)) {
           return arr.filter(function (s) { return typeof s === 'string' && s.trim(); })
-            .map(function (s) { return s.replace(/\s+/g, ' ').trim().slice(0, 30); })
+            .map(function (s, i) { return { id: 'local-' + i, text: s.replace(/\s+/g, ' ').trim().slice(0, 30), ts: 0 }; })
             .slice(0, MAX_NOTICE);
         }
       } catch (e) {}
     }
-    var demo = DEMO_NOTICES.slice(0, MAX_NOTICE);
-    storeSet(LS_NOTICE, JSON.stringify(demo));
+    var demo = DEMO_NOTICES.slice(0, MAX_NOTICE).map(function (s, i) { return { id: 'demo-' + i, text: s, ts: 0 }; });
+    storeSet(LS_NOTICE, JSON.stringify(demo.map(function (n) { return n.text; })));
     return demo;
+  }
+  // 서버가 준 notices([{id,text,ts}]) 모양으로 맞춤 (최신순 · 최대 3줄 · 30자)
+  function normalizeNoticeItems(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function (n) {
+      return {
+        id: String(n && n.id || ''),
+        text: String(n && n.text || '').replace(/\s+/g, ' ').trim().slice(0, 30),
+        ts: Number(n && n.ts) || 0
+      };
+    }).filter(function (n) { return n.text; }).slice(0, MAX_NOTICE);
+  }
+  // 공지 목록을 바꾸고 전광판·관리 목록을 바로 다시 그림
+  function setNoticesFromItems(items) {
+    noticeItems = items || [];
+    notices = noticeItems.map(function (n) { return n.text; });
+    fillTickerText();
+    measureTickers();
+    var mg = $('#admin-manage');
+    if (mg && !mg.hidden) renderAdminList();
   }
 
   // ---------------------------------------------------------------- 출석 계산 (태그 «짝» 규칙)
@@ -1072,11 +1097,188 @@
   function addNotice(text) {
     var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 30);
     if (!t) return null;
-    notices = [t].concat(notices).slice(0, MAX_NOTICE);
+    setNoticesFromItems([{ id: 'local-' + Date.now(), text: t, ts: Date.now() }].concat(noticeItems).slice(0, MAX_NOTICE));
     storeSet(LS_NOTICE, JSON.stringify(notices));
-    fillTickerText();
-    measureTickers();
     return notices.slice();
+  }
+
+  // ---------------------------------------------------------------- 숨은 공지 관리 시트 (관리자 4자리 비밀번호)
+  //  여는 문: 화면 머리글 오른쪽 칩(.hright .chip)을 1.5초 안에 3번 연속 탭
+  //  · 비번은 인증을 통과한 동안에만 메모리에 두고, 시트를 닫으면 지움 (다음번에 다시 입력)
+  var adminPin = null;
+  var adminBusy = false;
+  var adminOpener = null;
+  var chipTaps = [];
+
+  function onHiddenChipTap() {
+    var now = Date.now();
+    chipTaps.push(now);
+    chipTaps = chipTaps.filter(function (t) { return now - t <= 1500; });
+    if (chipTaps.length >= 3) {
+      chipTaps = [];
+      if ($('#admin-backdrop').hidden) openAdmin();
+    }
+  }
+
+  function openAdmin() {
+    if (SERVER.mode !== 'server') { showToast('공용 장부에 연결되지 않아 공지 관리를 열 수 없어요'); return; }
+    adminPin = null;
+    adminBusy = false;
+    adminOpener = document.activeElement;
+    $('#admin-pin').value = '';
+    $('#admin-msg').hidden = true;
+    $('#admin-ok').disabled = true;
+    $('#admin-ok').textContent = '확인';
+    $('#admin-lock').hidden = false;
+    $('#admin-manage').hidden = true;
+    $('#admin-backdrop').hidden = false;
+    setTimeout(function () { try { $('#admin-pin').focus(); } catch (e) {} }, 30);
+  }
+
+  function closeAdmin() {
+    if ($('#admin-backdrop').hidden) return;
+    adminPin = null;                    // 비번을 메모리에서 지움
+    adminBusy = false;
+    $('#admin-pin').value = '';
+    $('#admin-new').value = '';
+    $('#admin-msg').hidden = true;
+    $('#admin-backdrop').hidden = true;
+    if (adminOpener && adminOpener.focus) { try { adminOpener.focus(); } catch (e) {} }
+    adminOpener = null;
+  }
+
+  function onAdminPinInput() {
+    var el = $('#admin-pin');
+    var v = digits(el.value).slice(0, 4);
+    if (el.value !== v) el.value = v;
+    $('#admin-ok').disabled = v.length !== 4 || adminBusy;
+    $('#admin-msg').hidden = true;
+  }
+
+  // 인증이 풀렸거나 틀렸을 때: 잠금 화면으로 돌아가고 비번을 지움
+  function adminLockAgain(msgText) {
+    adminPin = null;
+    adminBusy = false;
+    $('#admin-pin').value = '';
+    $('#admin-ok').disabled = true;
+    $('#admin-ok').textContent = '확인';
+    $('#admin-manage').hidden = true;
+    $('#admin-lock').hidden = false;
+    $('#admin-msg').textContent = msgText || '비밀번호가 맞지 않아요';
+    $('#admin-msg').hidden = false;
+  }
+
+  function onAdminOk() {
+    var pin = digits($('#admin-pin').value);
+    if (pin.length !== 4 || adminBusy) return;
+    var msg = $('#admin-msg');
+    msg.hidden = true;
+    adminBusy = true;
+    $('#admin-ok').disabled = true;
+    $('#admin-ok').textContent = '확인 중…';
+    apiGet('admin_check', { pin: pin }).then(function (res) {
+      adminBusy = false;
+      $('#admin-ok').textContent = '확인';
+      if (res && res.ok) {
+        adminPin = pin;
+        $('#admin-pin').value = '';
+        $('#admin-lock').hidden = true;
+        $('#admin-manage').hidden = false;
+        renderAdminList();
+        updateAdminCount();
+        setTimeout(function () { try { $('#admin-new').focus(); } catch (e) {} }, 30);
+      } else if (res && res.error === 'too_many_tries') {
+        adminLockAgain('잠시 뒤 다시 해 주세요');
+      } else {
+        adminLockAgain('비밀번호가 맞지 않아요');
+        try { $('#admin-pin').focus(); } catch (e) {}
+      }
+    }, function () {
+      adminBusy = false;
+      $('#admin-ok').textContent = '확인';
+      $('#admin-ok').disabled = false;
+      msg.textContent = '서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.';
+      msg.hidden = false;
+    });
+  }
+
+  function renderAdminList() {
+    var ul = $('#admin-list');
+    if (!noticeItems.length) {
+      ul.innerHTML = '<li class="empty">등록된 공지가 없어요</li>';
+      return;
+    }
+    ul.innerHTML = noticeItems.map(function (n) {
+      return '<li><span class="admin-text">' + esc(n.text) + '</span>' +
+        '<button type="button" class="admin-del" data-id="' + esc(n.id) + '">삭제</button></li>';
+    }).join('');
+  }
+
+  function updateAdminCount() {
+    var v = String($('#admin-new').value || '');
+    $('#admin-count').textContent = v.length + '/30';
+    $('#admin-add').disabled = !v.replace(/\s+/g, ' ').trim() || adminBusy;
+  }
+
+  function onAdminNewInput() {
+    var el = $('#admin-new');
+    if (el.value.length > 30) el.value = el.value.slice(0, 30);
+    updateAdminCount();
+  }
+
+  function onAdminAdd() {
+    var el = $('#admin-new');
+    var text = String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!text || adminBusy || !adminPin) return;
+    adminBusy = true;
+    $('#admin-add').disabled = true;
+    apiGet('notice_add', { pin: adminPin, text: text }).then(function (res) {
+      adminBusy = false;
+      if (res && res.ok) {
+        setNoticesFromItems(normalizeNoticeItems(res.notices));
+        renderAdminList();
+        el.value = '';
+        updateAdminCount();
+        showToast('공지를 올렸어요');
+      } else if (res && res.error === 'bad_pin') {
+        adminLockAgain('비밀번호가 맞지 않아요');
+      } else if (res && res.error === 'too_many_tries') {
+        showToast('잠시 뒤 다시 해 주세요');
+        updateAdminCount();
+      } else {
+        showToast(res && res.error === 'text_required' ? '공지 내용을 넣어 주세요' : '공지를 올리지 못했어요. 잠시 뒤 다시 해 주세요.');
+        updateAdminCount();
+      }
+    }, function () {
+      adminBusy = false;
+      updateAdminCount();
+      showToast('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    });
+  }
+
+  function onAdminListClick(e) {
+    var btn = e.target.closest ? e.target.closest('.admin-del') : null;
+    if (!btn || adminBusy || !adminPin) return;
+    var id = btn.getAttribute('data-id');
+    adminBusy = true;
+    btn.disabled = true;
+    apiGet('notice_del', { pin: adminPin, id: id }).then(function (res) {
+      adminBusy = false;
+      if (res && res.ok) {
+        setNoticesFromItems(normalizeNoticeItems(res.notices));
+        renderAdminList();
+        showToast('공지를 지웠어요');
+      } else if (res && res.error === 'bad_pin') {
+        adminLockAgain('비밀번호가 맞지 않아요');
+      } else {
+        renderAdminList();
+        showToast('공지를 지우지 못했어요. 잠시 뒤 다시 해 주세요.');
+      }
+    }, function () {
+      adminBusy = false;
+      renderAdminList();
+      showToast('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    });
   }
 
   // ---------------------------------------------------------------- 토스트
@@ -1120,11 +1322,30 @@
       tk.addEventListener('keydown', onTickerKey);
     });
 
+    // 숨은 문: 머리글 오른쪽 칩 3번 연속 탭 → 공지 관리 시트
+    $all('.hright .chip').forEach(function (chip) {
+      chip.addEventListener('click', onHiddenChipTap);
+    });
+    $('#admin-backdrop').addEventListener('click', function (e) { if (e.target === this) closeAdmin(); });
+    $('#admin-close').addEventListener('click', closeAdmin);
+    $('#admin-done').addEventListener('click', closeAdmin);
+    $('#admin-ok').addEventListener('click', onAdminOk);
+    $('#admin-pin').addEventListener('input', onAdminPinInput);
+    $('#admin-pin').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); onAdminOk(); }
+    });
+    $('#admin-new').addEventListener('input', onAdminNewInput);
+    $('#admin-new').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); onAdminAdd(); }
+    });
+    $('#admin-add').addEventListener('click', onAdminAdd);
+    $('#admin-list').addEventListener('click', onAdminListClick);
+
     $('#detail-backdrop').addEventListener('click', function (e) { if (e.target === this) closeDetail(); });
     $('#detail-close').addEventListener('click', closeDetail);
     $('#detail-ok').addEventListener('click', closeDetail);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeDetail();
+      if (e.key === 'Escape') { closeAdmin(); closeDetail(); }
     });
 
     window.addEventListener('hashchange', function () {
@@ -1190,6 +1411,7 @@
     refresh: refreshServerState,
     addNotice: addNotice,
     getNotices: function () { return notices.slice(); },
+    getNoticeItems: function () { return JSON.parse(JSON.stringify(noticeItems)); },
     getMe: function () { return me ? JSON.parse(JSON.stringify(me)) : null; },
     presence: function () {
       var p = computePresence();
