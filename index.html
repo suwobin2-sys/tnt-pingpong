@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF6E8">
+<title>TNT 탁구장</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-route="">
+<div id="app">
+
+  <!-- 공용 장부를 처음 불러오는 동안 잠깐 보이는 안내 (서버 응답이 오면 사라짐) -->
+  <div class="bootload" id="bootload" role="status" aria-live="polite"><span class="bl-ball" aria-hidden="true"></span>불러오는 중…</div>
+
+  <!-- ================= 화면 1 : 처음 시작 (#start) ================= -->
+  <section class="screen" id="screen-start" data-route="start" hidden>
+    <header class="appbar">
+      <div class="brand">
+        <svg class="logo" width="29" height="29" viewBox="0 0 100 100" aria-hidden="true">
+          <defs><linearGradient id="lg-s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E8F88"/><stop offset="1" stop-color="#085B57"/></linearGradient></defs>
+          <rect x="0" y="0" width="100" height="100" rx="28" fill="url(#lg-s)"/>
+          <g transform="rotate(-24 46 44)"><rect x="34" y="58" width="20" height="34" rx="10" fill="#FFE2C6"/><ellipse cx="44" cy="38" rx="25" ry="27" fill="#FFFFFF"/></g>
+          <circle cx="76" cy="28" r="12" fill="#FFC83D"/>
+          <path d="M67 28 a9 9 0 0 1 9 -9" stroke="#E39A00" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        </svg>
+        <span class="name"><b>TNT</b> 탁구장</span>
+      </div>
+      <span class="hright"><span class="modechip" hidden>데모</span><span class="chip">처음 등록</span></span>
+    </header>
+
+    <div class="content start-content">
+      <div class="intro-art" aria-hidden="true">
+        <svg viewBox="0 0 760 470" width="310" height="192">
+          <circle cx="380" cy="240" r="206" fill="#FFE9CE"/>
+          <circle cx="380" cy="240" r="206" fill="none" stroke="#F6D5A6" stroke-width="6" stroke-dasharray="3 18" stroke-linecap="round"/>
+          <ellipse cx="380" cy="452" rx="180" ry="16" fill="#EBD9BF"/>
+          <path d="M 596 96 Q 520 12 410 106" fill="none" stroke="#FFB25E" stroke-width="9" stroke-linecap="round" stroke-dasharray="2 24"/>
+          <g transform="translate(346 214) rotate(-24)">
+            <rect x="-25" y="56" width="50" height="156" rx="25" fill="#F3C692"/>
+            <rect x="-25" y="56" width="50" height="46" fill="#E0A96C"/>
+            <ellipse cx="0" cy="-24" rx="132" ry="113" fill="#085B57"/>
+            <ellipse cx="0" cy="-28" rx="126" ry="106" fill="#0C7C76"/>
+            <ellipse cx="-40" cy="-64" rx="60" ry="40" fill="#FFFFFF" opacity="0.15" transform="rotate(-28 -40 -64)"/>
+          </g>
+          <circle cx="612" cy="108" r="58" fill="#FF8A1F"/>
+          <circle cx="612" cy="108" r="58" fill="none" stroke="#E06E0A" stroke-width="5"/>
+          <path d="M 566 86 a58 58 0 0 1 50 -30" stroke="#FFFFFF" stroke-width="8" fill="none" stroke-linecap="round" opacity="0.55"/>
+          <path d="M 578 142 q 34 18 68 -4" stroke="#E06E0A" stroke-width="4" fill="none" opacity="0.5"/>
+          <path d="M 168 132 l 9 22 22 9 -22 9 -9 22 -9 -22 -22 -9 22 -9z" fill="#FFC83D"/>
+          <path d="M 634 300 l 6 15 15 6 -15 6 -6 15 -6 -15 -15 -6 15 -6z" fill="#0C7C76" opacity="0.5"/>
+          <path d="M 110 330 l 5 12 12 5 -12 5 -5 12 -5 -12 -12 -5 12 -5z" fill="#FF8A1F" opacity="0.6"/>
+        </svg>
+      </div>
+
+      <h1>처음 오셨나요?</h1>
+      <p class="lead">이름과 전화번호만 넣으면 바로 시작됩니다<br><span class="em">(비밀번호 없음)</span></p>
+
+      <form id="start-form" novalidate>
+        <div class="fieldcard">
+          <div class="field">
+            <label for="in-name">이름</label>
+            <input class="input" id="in-name" name="name" type="text" placeholder="예) 홍길동" maxlength="20" autocomplete="name" enterkeyhint="next">
+          </div>
+          <div class="field">
+            <label for="in-phone">전화번호</label>
+            <input class="input" id="in-phone" name="phone" type="tel" inputmode="tel" placeholder="예) 010-1234-5678" maxlength="15" autocomplete="tel" enterkeyhint="done">
+          </div>
+          <p class="form-msg" id="start-msg" role="alert" hidden></p>
+        </div>
+        <button type="submit" class="cta" id="btn-start">시작하기</button>
+      </form>
+
+      <div class="linkline">이미 등록하셨나요? <button type="button" class="link" id="btn-find" aria-expanded="false" aria-controls="find-panel">내 이름 찾기</button></div>
+
+      <div class="findcard" id="find-panel" hidden>
+        <label for="in-last4">전화번호 뒷4자리</label>
+        <div class="findrow">
+          <input class="input" id="in-last4" type="text" inputmode="numeric" maxlength="4" placeholder="예) 5678" autocomplete="off" enterkeyhint="done">
+          <button type="button" class="findbtn" id="btn-find-go">찾기</button>
+        </div>
+        <p class="form-msg" id="find-msg" role="alert" hidden></p>
+        <p class="findhint" id="find-hint">데모 안내: 회원 <b>홍길동</b> 님의 전화번호 뒷4자리는 <b>5678</b>입니다.</p>
+      </div>
+
+      <p class="foot">한 번 등록하면, 다음부터는 <b>이 휴대폰이 기억합니다.</b></p>
+    </div>
+  </section>
+
+  <!-- ================= 화면 2 : 태그 화면 (#tag) ================= -->
+  <section class="screen" id="screen-tag" data-route="tag" hidden>
+    <header class="appbar">
+      <div class="brand">
+        <svg class="logo" width="29" height="29" viewBox="0 0 100 100" aria-hidden="true">
+          <defs><linearGradient id="lg-t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E8F88"/><stop offset="1" stop-color="#085B57"/></linearGradient></defs>
+          <rect x="0" y="0" width="100" height="100" rx="28" fill="url(#lg-t)"/>
+          <g transform="rotate(-24 46 44)"><rect x="34" y="58" width="20" height="34" rx="10" fill="#FFE2C6"/><ellipse cx="44" cy="38" rx="25" ry="27" fill="#FFFFFF"/></g>
+          <circle cx="76" cy="28" r="12" fill="#FFC83D"/>
+          <path d="M67 28 a9 9 0 0 1 9 -9" stroke="#E39A00" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        </svg>
+        <span class="name"><b>TNT</b> 탁구장</span>
+      </div>
+      <span class="hright"><span class="modechip" hidden>데모</span><span class="chip">출석 체크</span></span>
+    </header>
+
+    <div class="ticker" id="ticker-tag" role="button" tabindex="0" aria-label="공지 전광판. 누르면 멈춥니다." aria-pressed="false"></div>
+
+    <div class="content tag-content">
+      <div class="greet">
+        <div class="hi">안녕하세요,</div>
+        <div class="name"><span id="tag-name">회원</span> <span class="hon">님</span></div>
+      </div>
+
+      <div class="statuslabel">지금 내 상태</div>
+      <div class="statuscard before" id="tag-card">
+        <div class="statusrow">
+          <span class="dotwrap before" id="tag-dot" aria-hidden="true"><span class="d"></span></span>
+          <div class="statusbig" id="tag-statusbig">아직 안 오셨어요</div>
+        </div>
+        <div class="statussub" id="tag-statussub">태그에 휴대폰을 대면 도착으로 기록돼요</div>
+        <span class="arrived" id="tag-arrived" hidden></span>
+      </div>
+
+      <button type="button" class="undobtn" id="btn-undo" hidden>방금 한 것 취소</button>
+      <p class="micro" id="tag-guide">태그에 대면 <b>도착 ↔ 나갔어요</b>가 자동으로 바뀝니다.<br>도착·나가기를 <b>둘 다 찍어야</b> 기록으로 인정돼요.<br>한 번만 찍은 태그는 그날 기록에 들어가지 않아요.</p>
+
+      <button type="button" class="qlink" id="btn-to-status"><span>지금 탁구장에 몇 명?</span><span class="chev" aria-hidden="true">›</span></button>
+    </div>
+  </section>
+
+  <!-- ================= 화면 3 : 지금 현황 (#status) ================= -->
+  <section class="screen" id="screen-status" data-route="status" hidden>
+    <header class="appbar">
+      <div class="brand">
+        <svg class="logo" width="29" height="29" viewBox="0 0 100 100" aria-hidden="true">
+          <defs><linearGradient id="lg-st" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E8F88"/><stop offset="1" stop-color="#085B57"/></linearGradient></defs>
+          <rect x="0" y="0" width="100" height="100" rx="28" fill="url(#lg-st)"/>
+          <g transform="rotate(-24 46 44)"><rect x="34" y="58" width="20" height="34" rx="10" fill="#FFE2C6"/><ellipse cx="44" cy="38" rx="25" ry="27" fill="#FFFFFF"/></g>
+          <circle cx="76" cy="28" r="12" fill="#FFC83D"/>
+          <path d="M67 28 a9 9 0 0 1 9 -9" stroke="#E39A00" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        </svg>
+        <span class="name"><b>TNT</b> 탁구장</span>
+      </div>
+      <span class="hright"><span class="modechip" hidden>데모</span><span class="chip"><span class="live" aria-hidden="true"></span>실시간</span></span>
+    </header>
+
+    <div class="ticker" id="ticker-status" role="button" tabindex="0" aria-label="공지 전광판. 누르면 멈춥니다." aria-pressed="false"></div>
+
+    <div class="content status-content">
+      <div class="hero">
+        <span class="hline h1" aria-hidden="true"></span><span class="hline h2" aria-hidden="true"></span><span class="hball" aria-hidden="true"></span>
+        <div class="hl">지금 탁구장에</div>
+        <div class="hn"><span class="num" id="st-count">4</span><span class="unit">명</span></div>
+        <div class="hs"><span class="ld" aria-hidden="true"></span><span id="st-updated">방금 20:18에 업데이트됐어요</span></div>
+      </div>
+
+      <div class="statcards">
+        <div class="statblock">
+          <button type="button" class="statcard" data-card="all" aria-expanded="false" aria-controls="list-all">
+            <span class="ico" style="background:#E4F3F1" aria-hidden="true">
+              <svg viewBox="0 0 64 64"><circle cx="24" cy="22" r="11" fill="#0C7C76"/><path d="M4 54c0-11 9-18 20-18s20 7 20 18" fill="#0C7C76"/><circle cx="46" cy="26" r="9" fill="#7CC4BE"/><path d="M34 54c0-9 6-15 14-15s12 6 12 15" fill="#7CC4BE"/></svg>
+            </span>
+            <span class="txt"><span class="lab">전체 회원</span><span class="sub">가입한 회원 전체</span></span>
+            <span class="val"><span class="n" id="st-all">38</span><span class="u">명</span></span>
+            <span class="more">명단<span class="chev" aria-hidden="true">›</span></span>
+          </button>
+          <div class="cardlist" id="list-all" hidden></div>
+        </div>
+
+        <div class="statblock">
+          <button type="button" class="statcard hot" data-card="current" aria-expanded="false" aria-controls="list-current">
+            <span class="ico" style="background:#FFE7D1" aria-hidden="true">
+              <svg viewBox="0 0 64 64"><circle cx="32" cy="20" r="12" fill="#C8450C"/><path d="M8 56c0-13 11-21 24-21s24 8 24 21" fill="#C8450C"/></svg>
+            </span>
+            <span class="txt"><span class="lab">지금 사용 중</span><span class="sub">지금 탁구장에 계신 분</span></span>
+            <span class="val"><span class="n" id="st-current">4</span><span class="u">명</span></span>
+            <span class="more">명단<span class="chev" aria-hidden="true">›</span></span>
+          </button>
+          <div class="cardlist" id="list-current" hidden></div>
+        </div>
+
+        <div class="statblock">
+          <button type="button" class="statcard" data-card="left" aria-expanded="false" aria-controls="list-left">
+            <span class="ico" style="background:#F1ECFA" aria-hidden="true">
+              <svg viewBox="0 0 64 64"><circle cx="32" cy="20" r="12" fill="#6B57B8"/><path d="M8 56c0-13 11-21 24-21s24 8 24 21" fill="#6B57B8"/><path d="M40 44l7 7 12-14" stroke="#FFFFFF" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="txt"><span class="lab">다녀간 회원</span><span class="sub">오늘 왔다가 이미 간 회원 (지금 계신 분 빼고)</span></span>
+            <span class="val"><span class="n" id="st-left">6</span><span class="u">명</span></span>
+            <span class="more">명단<span class="chev" aria-hidden="true">›</span></span>
+          </button>
+          <div class="cardlist" id="list-left" hidden></div>
+        </div>
+      </div>
+
+      <div class="hint"><span class="pin" aria-hidden="true">👆</span> 카드를 누르면 명단이 펼쳐집니다</div>
+
+      <div class="sechead"><span class="t">지금 있는 회원</span><span class="s" id="st-sort">도착 시간 순 · 4명</span></div>
+      <div class="pills" id="st-pills"></div>
+
+      <div class="todaynote" id="st-today">오늘 탁구장에 온 회원은 모두 <b>10명</b> (지금 4명 + 다녀간 6명)</div>
+
+      <div class="morelinks">
+        <button type="button" class="qlink" id="btn-to-rank"><span>🏆 이용 순위</span><span class="chev" aria-hidden="true">›</span></button>
+        <button type="button" class="textlink" id="btn-to-tag">내 출석 화면으로</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 화면 4 : 이용 순위 (#rank) ================= -->
+  <section class="screen" id="screen-rank" data-route="rank" hidden>
+    <header class="appbar">
+      <div class="brand">
+        <svg class="logo" width="29" height="29" viewBox="0 0 100 100" aria-hidden="true">
+          <defs><linearGradient id="lg-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E8F88"/><stop offset="1" stop-color="#085B57"/></linearGradient></defs>
+          <rect x="0" y="0" width="100" height="100" rx="28" fill="url(#lg-r)"/>
+          <g transform="rotate(-24 46 44)"><rect x="34" y="58" width="20" height="34" rx="10" fill="#FFE2C6"/><ellipse cx="44" cy="38" rx="25" ry="27" fill="#FFFFFF"/></g>
+          <circle cx="76" cy="28" r="12" fill="#FFC83D"/>
+          <path d="M67 28 a9 9 0 0 1 9 -9" stroke="#E39A00" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        </svg>
+        <span class="name"><b>TNT</b> 탁구장</span>
+      </div>
+      <span class="hright"><span class="modechip" hidden>데모</span><span class="chip">🏆 이용 순위</span></span>
+    </header>
+
+    <div class="content rank-content">
+      <div class="title-row">
+        <h1>이용 순위</h1>
+        <div class="subtitle"><span id="rank-date">2026년 12월 24일</span><br><b id="rank-period-label">이번 달</b> · <b id="rank-crit-label">이용 횟수</b> 기준</div>
+      </div>
+
+      <div class="filters">
+        <div class="frow">
+          <span class="fl">기간</span>
+          <div class="fchips" role="group" aria-label="기간">
+            <button type="button" class="fchip" data-period="today" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>오늘</button>
+            <button type="button" class="fchip" data-period="week" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>이번 주</button>
+            <button type="button" class="fchip sel" data-period="month" aria-pressed="true"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>이번 달</button>
+            <button type="button" class="fchip" data-period="year" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>올해</button>
+          </div>
+        </div>
+        <div class="frow">
+          <span class="fl">기준</span>
+          <div class="fchips" role="group" aria-label="기준">
+            <button type="button" class="fchip sel" data-crit="count" aria-pressed="true"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>이용 횟수</button>
+            <button type="button" class="fchip" data-crit="time" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>이용 시간</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tablecard">
+        <div class="thead"><span>순위</span><span>이름</span><span class="r">횟수</span><span class="r">시간</span></div>
+        <div id="rank-rows"></div>
+      </div>
+
+      <div class="award">
+        <svg class="cup" viewBox="0 0 88 88" aria-hidden="true"><path d="M26 10h36v18c0 12-8 21-18 21S26 40 26 28V10z" fill="#FFC83D" stroke="#C98F00" stroke-width="4"/><path d="M26 16H12c0 12 6 18 14 18M62 16h14c0 12-6 18-14 18" fill="none" stroke="#C98F00" stroke-width="4" stroke-linecap="round"/><rect x="39" y="49" width="10" height="14" fill="#C98F00"/><rect x="26" y="63" width="36" height="12" rx="4" fill="#C98F00"/><rect x="20" y="75" width="48" height="8" rx="4" fill="#8A5A00"/></svg>
+        <div class="at"><span class="a1">이번 달 1위에게는 시상합니다</span><span class="a2">6개월 1위에게도 시상합니다</span></div>
+      </div>
+
+      <div class="morelinks">
+        <button type="button" class="qlink" id="btn-rank-status"><span>‹ 지금 현황 보기</span></button>
+        <button type="button" class="textlink" id="btn-rank-tag">내 출석 화면으로</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 회원 상세 (작은 시트) ================= -->
+  <div class="sheet-backdrop" id="detail-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <div class="sheet-head">
+        <span class="pd" aria-hidden="true"></span>
+        <span id="detail-title">회원</span>
+        <span id="detail-me" class="me-em" hidden>나</span>
+        <button type="button" class="sheet-close" id="detail-close" aria-label="닫기">✕</button>
+      </div>
+      <dl>
+        <div><dt>오늘 온 시각</dt><dd id="detail-time">-</dd></div>
+        <div><dt>오늘 기록</dt><dd id="detail-today">-</dd></div>
+        <div><dt>이번 달 횟수</dt><dd id="detail-month">-</dd></div>
+      </dl>
+      <button type="button" class="sheet-ok" id="detail-ok">확인</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
