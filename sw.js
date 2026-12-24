@@ -14,7 +14,7 @@
      아래 CACHE_VERSION 을 하나 올릴 것 (예 tnt-pingpong-v1 → v2).
      그래야 이미 설치된 휴대폰이 새 판을 받습니다.
    ========================================================================= */
-var CACHE_VERSION = 'tnt-pingpong-v1';
+var CACHE_VERSION = 'tnt-pingpong-v2';
 
 // 캐시에 미리 넣어 둘 핵심 파일 (모두 이 폴더 기준 상대경로)
 var CORE_FILES = [

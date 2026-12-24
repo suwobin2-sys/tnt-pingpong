@@ -259,6 +259,12 @@ input { font: inherit; letter-spacing: inherit; }
 .hero .hn { position: relative; display: flex; align-items: baseline; gap: 5px; margin-top: 1px; }
 .hero .hn .num { font-size: 101px; font-weight: 900; line-height: 1.0; letter-spacing: -0.05em; }
 .hero .hn .unit { font-size: 39px; font-weight: 900; }
+.hero .hn .hlab {
+  align-self: flex-end; margin-left: 4px; margin-bottom: 17px;
+  display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
+  font-size: 13px; font-weight: 800; line-height: 1.2; color: #FFFFFF; white-space: nowrap;
+  background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.42);
+}
 .hero .hs {
   position: relative; display: inline-flex; align-items: center; gap: 5px; margin-top: 5px;
   background: #FFFFFF; border: 1px solid #FFFFFF; padding: 5px 11px; border-radius: 999px;
@@ -303,16 +309,18 @@ input { font: inherit; letter-spacing: inherit; }
 .sechead { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 2px 8px; }
 .sechead .t { font-size: 21px; font-weight: 900; letter-spacing: -0.03em; }
 .sechead .s { font-size: 12px; font-weight: 600; color: var(--muted); }
-.pills { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.pills { display: grid; grid-template-columns: 1fr; gap: 7px; }
 .pill {
   display: flex; align-items: center; gap: 6px; min-width: 0; background: #FFFFFF;
-  border: 1.5px solid var(--line); border-radius: 999px; padding: 9px 10px;
+  border: 1.5px solid var(--line); border-radius: 999px; padding: 9px 12px 9px 11px;
   box-shadow: 0 5px 14px rgba(20,50,59,.06); text-align: left;
 }
 .pill .pd { width: 8px; height: 8px; border-radius: 50%; background: #0C8558; flex: none; }
 .pill .pn { font-size: 17px; font-weight: 800; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pill .pt { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 1px; white-space: nowrap; flex: none; }
+.pill .pl { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; flex: none; }
+.pill .pt { font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; flex: none; }
 .pill .me-em { margin-left: 0; flex: none; }
+.pill .pe { margin-left: auto; padding-left: 4px; font-size: 12px; font-weight: 800; color: var(--teal-text); white-space: nowrap; flex: none; }
 .pill:active { transform: scale(.985); }
 .todaynote {
   margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 4px;
@@ -438,7 +446,9 @@ input { font: inherit; letter-spacing: inherit; }
   .statcard .more { font-size: 10.5px; }
   .pill { padding: 8px 9px; }
   .pill .pn { font-size: 16px; }
+  .pill .pl { font-size: 11px; }
   .pill .pt { font-size: 14px; }
+  .pill .pe { font-size: 11.5px; padding-left: 3px; }
   .thead, .rrow { grid-template-columns: 37px minmax(0,1fr) 52px 90px; }
   .rrow .tim { font-size: 14.5px; }
   .frow .fl { width: 34px; }

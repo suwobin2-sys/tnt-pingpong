@@ -73,6 +73,14 @@
     min = Math.max(0, Math.round(min));
     return Math.floor(min / 60) + '시간 ' + pad2(min % 60) + '분';
   }
+  // «지금 현황» 알약 오른쪽 «운동 중» 경과 시간 — 입실(도착) 시각부터 지금까지
+  //  1분 미만 «방금 입실» · 1시간 미만 «37분 운동 중» · 그 이상 «1시간 37분 운동 중»
+  function elapsedText(openTs, now) {
+    var mins = Math.floor(Math.max(0, (now || Date.now()) - openTs) / 60000);
+    if (mins < 1) return '방금 입실';
+    if (mins < 60) return mins + '분 운동 중';
+    return Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분 운동 중';
+  }
 
   // ---------------------------------------------------------------- 회원 색인 (데모 / 서버)
   //  key: 데모는 'demo:<전화번호 숫자>' · 서버는 'srv:<뒷4자리>'
@@ -824,6 +832,7 @@
     var now = Date.now();
     var p = computePresence(now);
     $('#st-count').textContent = p.current.length;
+    $('#st-hero-label').hidden = p.current.length === 0;   // 0명이면 «0명 운동 중»이 어색해 숨김
     $('#st-all').textContent = allMembers().length;
     $('#st-current').textContent = p.current.length;
     $('#st-left').textContent = p.left.length;
@@ -846,8 +855,10 @@
       return '<button type="button" class="pill" data-key="' + esc(r.key) + '">' +
         '<span class="pd" aria-hidden="true"></span>' +
         '<span class="pn">' + esc(r.name) + '</span>' +
-        '<span class="pt">· ' + esc(r.arrivedAt) + '</span>' +
+        '<span class="pl">입실 시간</span>' +
+        '<span class="pt">' + esc(r.arrivedAt) + '</span>' +
         (r.isMe ? '<span class="me-em">나</span>' : '') +
+        '<span class="pe">' + esc(elapsedText(r.openTs, now)) + '</span>' +
         '</button>';
     }).join('');
 
