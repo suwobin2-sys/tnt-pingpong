@@ -13,8 +13,9 @@
    ⚠ 앱 파일(index.html·app.css·app.js·data.js·아이콘·폰트)을 고쳐 배포할 때는
      아래 CACHE_VERSION 을 하나 올릴 것 (예 tnt-pingpong-v1 → v2).
      그래야 이미 설치된 휴대폰이 새 판을 받습니다.
+   - v3 (2026-12-25): 입실·퇴실 안내 음성 audio/in.mp3 · audio/out.mp3 를 캐시에 추가함
    ========================================================================= */
-var CACHE_VERSION = 'tnt-pingpong-v2';
+var CACHE_VERSION = 'tnt-pingpong-v3';
 
 // 캐시에 미리 넣어 둘 핵심 파일 (모두 이 폴더 기준 상대경로)
 var CORE_FILES = [
@@ -26,7 +27,9 @@ var CORE_FILES = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './fonts/PretendardVariable.woff2'
+  './fonts/PretendardVariable.woff2',
+  './audio/in.mp3',
+  './audio/out.mp3'
 ];
 
 self.addEventListener('install', function (event) {

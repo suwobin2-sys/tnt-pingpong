@@ -126,6 +126,8 @@
         </div>
         <div class="statussub" id="tag-statussub">태그에 휴대폰을 대면 도착으로 기록돼요</div>
         <span class="arrived" id="tag-arrived" hidden></span>
+        <!-- 자동재생이 막혔을 때만 나타나는 작은 버튼 (app.js updateSoundBtn) -->
+        <button type="button" class="soundbtn" id="btn-sound" hidden>🔊 소리 듣기</button>
       </div>
 
       <button type="button" class="undobtn" id="btn-undo" hidden>방금 한 것 취소</button>
@@ -177,7 +179,20 @@
         <div class="statblock">
           <button type="button" class="statcard hot" data-card="current" aria-expanded="false" aria-controls="list-current">
             <span class="ico" style="background:#FFE7D1" aria-hidden="true">
-              <svg viewBox="0 0 64 64"><circle cx="32" cy="20" r="12" fill="#C8450C"/><path d="M8 56c0-13 11-21 24-21s24 8 24 21" fill="#C8450C"/></svg>
+              <!-- 탁구 치는 애니메이션 (2026-12-25): 탁구채가 까딱까딱, 주황·흰 공이 통통 튐 (app.css .ico-tt) -->
+              <svg class="icoanim ico-tt" viewBox="0 0 64 64">
+                <rect x="3" y="56" width="58" height="4.5" rx="2.25" fill="#F2B98F"/>
+                <g class="tt-spark"><path d="M17 11 l-3 -5 M11 18 l-6 -1 M10 27 l-6 2" stroke="#FFB24D" stroke-width="3" stroke-linecap="round" fill="none"/></g>
+                <g class="tt-paddle">
+                  <path d="M30 31 L16 47" stroke="#8E2F06" stroke-width="9" stroke-linecap="round"/>
+                  <circle cx="40" cy="21" r="16" fill="#C8450C"/>
+                  <path d="M32.5 17 a10.5 10.5 0 0 1 12 -4" stroke="#FFD9BC" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"/>
+                </g>
+                <g class="tt-ball">
+                  <circle cx="14" cy="43" r="7" fill="#FF8A1E" stroke="#FFFFFF" stroke-width="1.6"/>
+                  <circle cx="11.8" cy="40.3" r="2.4" fill="#FFFFFF" opacity=".92"/>
+                </g>
+              </svg>
             </span>
             <span class="txt"><span class="lab">지금 운동 중</span><span class="sub">지금 탁구장에 계신 분</span></span>
             <span class="val"><span class="n" id="st-current">4</span><span class="u">명</span></span>
@@ -189,7 +204,18 @@
         <div class="statblock">
           <button type="button" class="statcard" data-card="left" aria-expanded="false" aria-controls="list-left">
             <span class="ico" style="background:#F1ECFA" aria-hidden="true">
-              <svg viewBox="0 0 64 64"><circle cx="32" cy="20" r="12" fill="#6B57B8"/><path d="M8 56c0-13 11-21 24-21s24 8 24 21" fill="#6B57B8"/><path d="M40 44l7 7 12-14" stroke="#FFFFFF" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <!-- 샤워 중 애니메이션 (2026-12-25): 샤워 헤드에서 파랑·보라 물방울이 톡톡 (app.css .ico-shower) -->
+              <svg class="icoanim ico-shower" viewBox="0 0 64 64">
+                <g transform="rotate(-12 32 22)">
+                  <path d="M2 7 H22 Q32 7 32 13" stroke="#6B57B8" stroke-width="4.6" fill="none" stroke-linecap="round"/>
+                  <path d="M14 23 C14 13 22 8 32 8 C42 8 50 13 50 23 Z" fill="#6B57B8"/>
+                  <rect x="12" y="21.5" width="40" height="6" rx="3" fill="#4E3D94"/>
+                </g>
+                <g class="drop d1"><circle cx="19" cy="33" r="3.6" fill="#5AA9F2"/></g>
+                <g class="drop d2"><circle cx="28" cy="33" r="3.6" fill="#9C86E8"/></g>
+                <g class="drop d3"><circle cx="37" cy="33" r="3.6" fill="#5AA9F2"/></g>
+                <g class="drop d4"><circle cx="46" cy="33" r="3.6" fill="#9C86E8"/></g>
+              </svg>
             </span>
             <span class="txt"><span class="lab">다녀간 회원</span><span class="sub">오늘 왔다가 이미 간 회원 (지금 계신 분 빼고)</span></span>
             <span class="val"><span class="n" id="st-left">6</span><span class="u">명</span></span>

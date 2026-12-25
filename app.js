@@ -24,6 +24,12 @@
    - 공용 장부(2026-12-24): 앱이 켜질 때 Apps Script 웹앱(action=state)에서 회원·태그를 받아 씁니다.
        · 서버가 되면: 회원·태그·현황·순위·상세를 모두 서버 값으로 계산 (등록=register · 태그=tag · 취소=undo)
        · 서버가 안 되면(또는 주소에 ?demo=1): data.js의 «데모» 데이터로 돌아가고 화면 오른쪽 위에 «데모» 표시
+   - 소리·진동(2026-12-25): 태그 결과에 따라 짧은 안내 소리(audio/in·out.mp3)와 진동을 냅니다.
+       · 입실(그날 1번째 태그)  → audio/in.mp3  + 진동 [80]        (짧게 1번)
+       · 퇴실(그날 2번째 태그)  → audio/out.mp3 + 진동 [80,70,80]  (짧게 2번)
+       · 3분 안 다시 찍음(중복) → 진동 [40,40,40] 만, 소리는 내지 않음
+       · 브라우저 자동재생이 막으면 audio.play() 거부를 조용히 삼키고(콘솔 오류 없음)
+         완료 카드에 작은 «🔊 소리 듣기» 버튼을 띄워, 누르면 그 자리에서 재생
    ========================================================================= */
 (function () {
   'use strict';
@@ -124,6 +130,8 @@
   var detailOpener = null;
   var lastTapResult = null;  // 이번에 태그 주소(?tag=1)로 열려 처리한 결과 { kind:'added'|'dup', … }
   var pendingTap = false;    // 등록 전에 태그 주소로 열린 경우: 등록을 마치면 그 자리에서 한 번 기록
+  var soundBlocked = false;  // 자동재생이 막혀 «🔊 소리 듣기» 버튼을 띄울지 (2026-12-25)
+  var lastSoundType = null;  // 이번 태그에서 낼 소리 종류 — 'in' | 'out' | null(중복·없음)
 
   function loadMe() {
     var raw = storeGet(LS_ME);
@@ -527,6 +535,68 @@
     showToast('방금 한 태그를 취소했어요');
   }
 
+  // ---------------------------------------------------------------- 소리·진동 (2026-12-25)
+  //  · 입실(홀수 1번째 태그)=audio/in.mp3 + 진동 1번 [80] · 퇴실(2번째 태그)=audio/out.mp3 + 진동 2번 [80,70,80]
+  //  · 3분 안 다시 찍음(dup)=구분 진동 [40,40,40] 만, 소리는 내지 않음
+  //  · 브라우저 자동재생 제한에 막히면 play() 거부를 조용히 삼키고(콘솔 오류 0)
+  //    완료 카드에 «🔊 소리 듣기» 버튼을 띄움 — 누르면 곧바로 재생되고 버튼은 사라짐
+  var SOUND_SRC = { in: './audio/in.mp3', out: './audio/out.mp3' };
+  var SOUND_VIB = { in: [80], out: [80, 70, 80], dup: [40, 40, 40] };
+  var audioCache = {};       // 종류별 Audio 객체 (한 번 만들면 재사용)
+
+  function vibrateFor(kind) {
+    var pattern = SOUND_VIB[kind];
+    if (!pattern) return;
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* 진동을 못 하면 조용히 넘김 */ }
+  }
+  function soundAudio(type) {
+    if (!audioCache[type]) {
+      var a = new Audio(SOUND_SRC[type]);
+      a.preload = 'auto';
+      audioCache[type] = a;
+    }
+    return audioCache[type];
+  }
+  function updateSoundBtn() {
+    var btn = $('#btn-sound');
+    if (!btn) return;
+    var r = lastTapResult;
+    // 소리가 막혔고, 방금 «기록됨» 완료 카드일 때만 «🔊 소리 듣기» 버튼을 띄움
+    btn.hidden = !(soundBlocked && !!r && r.kind === 'added' && (r.type === 'in' || r.type === 'out'));
+  }
+  function playSound(type) {
+    if (!SOUND_SRC[type]) return;
+    lastSoundType = type;
+    soundBlocked = false;
+    try {
+      var a = soundAudio(type);
+      try { a.currentTime = 0; } catch (e0) { /* 아직 준비 전이면 그냥 처음부터 재생 */ }
+      var p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () { soundBlocked = false; updateSoundBtn(); },
+          function () { soundBlocked = true; updateSoundBtn(); });   // 자동재생 차단 → 조용히 버튼으로
+      }
+    } catch (e) {
+      soundBlocked = true; updateSoundBtn();
+    }
+  }
+  // 태그 결과에 따른 소리·진동 한 번 — kind:'added'(type:'in'|'out') 또는 kind:'dup'
+  function reactToTap(kind, type) {
+    if (kind === 'dup') {
+      lastSoundType = null;
+      soundBlocked = false;
+      vibrateFor('dup');
+      return;
+    }
+    vibrateFor(type);
+    playSound(type);
+  }
+  // «🔊 소리 듣기» 버튼을 직접 누름 — 사용자가 누른 것이라 이번에는 소리가 납니다
+  function onSoundBtnClick() {
+    if (!lastSoundType) return;
+    playSound(lastSoundType);
+  }
+
   // 태그 주소(?tag=1)로 열렸는지 — NFC·QR 스티커가 여는 주소
   function tapFromUrl() {
     return /(?:^|[?&])tag=1(?:&|$)/.test(location.search || '');
@@ -556,6 +626,7 @@
       }
       if (res.dup) {
         lastTapResult = { kind: 'dup', ts: res.ts, lastTs: res.lastTs, lastKind: res.lastKind };
+        reactToTap('dup');                       // 구분 진동만, 소리는 내지 않음
         showToast('이미 찍으셨어요 · ' + hm(res.lastTs) + ' ' + (res.lastKind === 'in' ? '도착' : '나갔어요'));
       } else {
         var arr = (SERVER.tags[name] || []).slice();
@@ -563,6 +634,7 @@
         arr.sort(function (a, b) { return a - b; });
         SERVER.tags[name] = arr;
         lastTapResult = { kind: 'added', type: res.action, ts: res.ts };
+        reactToTap('added', res.action);         // 입실=in.mp3+진동1번 · 퇴실=out.mp3+진동2번
         if (res.action === 'in') showToast('도착으로 기록했어요 · ' + hm(res.ts) + ' 도착');
         else showToast('나갔어요로 기록했어요 · ' + hm(res.ts) + ' 나갔어요');
       }
@@ -584,6 +656,7 @@
       show('tag');                                  // show가 결과를 비우므로 그 뒤에 결과를 넣고 다시 그림
     }
     lastTapResult = res;
+    reactToTap(res.kind === 'dup' ? 'dup' : 'added', res.type);   // 소리·진동 (중복이면 구분 진동만)
     renderTag();
     if (res.kind === 'dup') {
       showToast('이미 찍으셨어요 · ' + hm(res.lastTs) + ' ' + kindOfTs(me.key, res.lastTs, dayKey(now)));
@@ -825,6 +898,7 @@
     }
     arr.hidden = !showArr;
     undo.hidden = !canUndo(me.key, now);
+    updateSoundBtn();       // 소리가 막혔을 때만 «🔊 소리 듣기» 버튼을 띄움
   }
 
   // ---------------------------------------------------------------- 화면 3 : 지금 현황
@@ -1317,6 +1391,7 @@
     });
 
     $('#btn-undo').addEventListener('click', undoLastTag);
+    $('#btn-sound').addEventListener('click', onSoundBtnClick);
     $('#btn-to-status').addEventListener('click', function () { go('status'); });
 
     $('.statcards').addEventListener('click', onStatcardsClick);
