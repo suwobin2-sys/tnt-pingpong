@@ -209,9 +209,11 @@ input { font: inherit; letter-spacing: inherit; }
 .tag-content { padding-top: 2px; padding-bottom: 18px; }
 .greet { margin-top: 6px; }
 .greet .hi { font-size: 15px; font-weight: 600; color: var(--muted); }
-.greet .name { font-size: 38px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.14; margin-top: 1px; }
-.greet .name .hon { font-size: 22px; font-weight: 800; letter-spacing: 0; }
-.statuslabel { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 8px 2px 6px; letter-spacing: 0; }
+/* 2026-12-26: 이름 오른쪽 같은 줄에 «지금 탁구장에 누가 있을까요?» 버튼 배치 */
+.greet-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.greet .name { font-size: 32px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.14; margin-top: 0; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.greet .name .hon { font-size: 19px; font-weight: 800; letter-spacing: 0; }
+.statuslabel { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 12px 2px 6px; letter-spacing: 0; }
 .statuscard {
   border-radius: 16px; padding: 16px 15px; display: flex; flex-direction: column;
   justify-content: center; gap: 6px; min-height: 142px;
@@ -252,7 +254,16 @@ input { font: inherit; letter-spacing: inherit; }
 }
 .qlink .chev { font-size: 18px; line-height: 1; margin-top: -2px; }
 .tag-content .micro { margin-bottom: 14px; }
-.tag-content .qlink { margin-top: auto; }
+/* 2026-12-26: «지금 탁구장에 누가 있을까요?» 버튼을 이름 오른쪽 같은 줄에 배치 */
+.tag-content .greet-qlink { margin: 0; padding: 8px 11px; font-size: 12.5px; flex: 0 0 auto; gap: 2px; }
+.tag-content .greet-qlink .chev { font-size: 15px; margin-top: -1px; }
+@media (max-width: 375px) {
+  .greet .name { font-size: 27px; }
+  .greet .name .hon { font-size: 16px; }
+  .tag-content .greet-qlink { padding: 7px 9px; font-size: 11.8px; }
+}
+/* 2026-12-26: «지금 탁구장에 누가 있을까요?» 버튼 — 이용 순위 화면 위쪽 */
+.rank-content > .qlink { align-self: flex-start; margin: 4px 0 8px; }
 
 /* =========================================================================
    화면 3 : 지금 현황 (#status)

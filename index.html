@@ -120,7 +120,11 @@
     <div class="content tag-content">
       <div class="greet">
         <div class="hi">안녕하세요,</div>
-        <div class="name"><span id="tag-name">회원</span> <span class="hon">님</span></div>
+        <div class="greet-row">
+          <div class="name"><span id="tag-name">회원</span> <span class="hon">님</span></div>
+          <!-- 2026-12-26: 문구 변경 + 이름 바로 오른쪽 같은 줄(파란 박스 위치)로 이동 -->
+          <button type="button" class="qlink greet-qlink" id="btn-to-status"><span>지금 탁구장에 누가 있을까요?</span><span class="chev" aria-hidden="true">›</span></button>
+        </div>
       </div>
 
       <div class="statuslabel">지금 내 상태</div>
@@ -137,8 +141,6 @@
 
       <button type="button" class="undobtn" id="btn-undo" hidden>방금 한 것 취소</button>
       <p class="micro" id="tag-guide">태그에 대면 <b>도착 ↔ 나갔어요</b>가 자동으로 바뀝니다.<br>도착·나가기를 <b>둘 다 찍어야</b> 기록으로 인정돼요.<br>한 번만 찍은 태그는 그날 기록에 들어가지 않아요.</p>
-
-      <button type="button" class="qlink" id="btn-to-status"><span>지금 탁구장에 몇 명?</span><span class="chev" aria-hidden="true">›</span></button>
     </div>
   </section>
 
@@ -261,6 +263,9 @@
     </header>
 
     <div class="content rank-content">
+      <!-- 2026-12-26: 위치 그대로, 문구를 «지금 탁구장에 누가 있을까요?»로 변경 -->
+      <button type="button" class="qlink" id="btn-rank-status"><span>지금 탁구장에 누가 있을까요?</span></button>
+
       <div class="title-row">
         <h1>이용 순위</h1>
         <div class="subtitle"><span id="rank-date">2026년 12월 24일</span><br><b id="rank-period-label">이번 달</b> · <b id="rank-crit-label">이용 횟수</b> 기준</div>
@@ -296,7 +301,6 @@
       </div>
 
       <div class="morelinks">
-        <button type="button" class="qlink" id="btn-rank-status"><span>‹ 지금 현황 보기</span></button>
         <button type="button" class="textlink" id="btn-rank-tag">내 출석 화면으로</button>
       </div>
     </div>

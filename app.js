@@ -139,6 +139,7 @@
   var pendingTap = false;    // 등록 전에 태그 주소로 열린 경우: 등록을 마치면 그 자리에서 한 번 기록
   var soundBlocked = false;  // 자동재생이 막혀 «🔊 소리 듣기» 버튼을 띄울지 (2026-12-25)
   var lastSoundType = null;  // 이번 태그에서 낼 소리 종류 — 'in' | 'out' | null(중복·없음)
+  var openedFromRegQr = false; // 1번(주황) 등록용 QR(?reg=1)로 열렸는지 (2026-12-27)
 
   function loadMe() {
     var raw = storeGet(LS_ME);
@@ -503,12 +504,12 @@
       var arrS = SERVER.tags[nameOfKey(key)] || [];
       if (!arrS.length) return false;
       var lastS = arrS[arrS.length - 1];
-      return now >= lastS && now - lastS < UNDO_MS;
+      return Math.abs(now - lastS) < UNDO_MS; // 휴대폰·서버 시계 오차 방어 (2026-12-27)
     }
     var rec = tagStore[key];
     if (!rec || !rec.tags.length) return false;
     var last = rec.tags[rec.tags.length - 1];
-    return now >= last && now - last < UNDO_MS;
+    return Math.abs(now - last) < UNDO_MS;
   }
   // 서버 모드 «방금 한 것 취소»: action=undo (3분 안만)
   function serverUndo() {
@@ -541,15 +542,39 @@
     showToast('방금 한 태그를 취소했어요');
   }
 
-  // ---------------------------------------------------------------- 소리·진동 (2026-12-25)
-  //  · 입실(홀수 1번째 태그)=audio/in.mp3 + 진동 1번 [80] · 퇴실(2번째 태그)=audio/out.mp3 + 진동 2번 [80,70,80]
+  // ---------------------------------------------------------------- 소리·진동 (2026-12-26 회원 이름 음성 안내)
+  //  · 입실(홀수 1번째 태그)="{회원이름} 님, 어서 오세요" + 진동 1번 [80]
+  //  · 퇴실(2번째 태그)="{회원이름} 님, 안녕히 가세요" + 진동 2번 [80,70,80]
   //  · 3분 안 다시 찍음(dup)=구분 진동 [40,40,40] 만, 소리는 내지 않음
-  //  · 브라우저 자동재생 제한에 막히면 play() 거부를 조용히 삼키고(콘솔 오류 0)
-  //    완료 카드에 «🔊 소리 듣기» 버튼을 띄움 — 누르면 곧바로 재생되고 버튼은 사라짐
+  //  · speechSynthesis 미지원 기기 또는 사용자 버튼 클릭 후 TTS 실패 시 audio/in.mp3 · out.mp3 로 자동 대체
+  //  · 모바일 브라우저 자동재생 제한으로 시작되지 않으면 완료 카드에 «🔊 소리 듣기» 버튼을 띄움
   var SOUND_SRC = { in: './audio/in.mp3', out: './audio/out.mp3' };
   var SOUND_VIB = { in: [80], out: [80, 70, 80], dup: [40, 40, 40] };
-  var audioCache = {};       // 종류별 Audio 객체 (한 번 만들면 재사용)
+  var audioCache = {};       // 종류별 Audio 객체 (fallback 용, 한 번 만들면 재사용)
+  var voiceTimer = null;     // 모바일 자동재생 무응답 차단 감지 타이머
 
+  function clearVoiceTimer() {
+    if (voiceTimer) { clearTimeout(voiceTimer); voiceTimer = null; }
+  }
+  function greetingText(type) {
+    var name = (me && me.name) ? String(me.name).trim() : '';
+    if (type === 'in') return name ? (name + ' 님, 어서 오세요') : '어서 오세요';
+    if (type === 'out') return name ? (name + ' 님, 안녕히 가세요') : '안녕히 가세요';
+    return '';
+  }
+  function pickKoreanVoice() {
+    try {
+      var list = (window.speechSynthesis && window.speechSynthesis.getVoices)
+        ? window.speechSynthesis.getVoices() : [];
+      for (var i = 0; i < list.length; i++) {
+        if (/^ko(-|_)?kr$/i.test(list[i].lang || '')) return list[i];
+      }
+      for (var j = 0; j < list.length; j++) {
+        if (/^ko\b/i.test(list[j].lang || '')) return list[j];
+      }
+    } catch (e) { /* 목소리 목록을 못 읽으면 기본값 사용 */ }
+    return null;
+  }
   function vibrateFor(kind) {
     var pattern = SOUND_VIB[kind];
     if (!pattern) return;
@@ -570,10 +595,8 @@
     // 소리가 막혔고, 방금 «기록됨» 완료 카드일 때만 «🔊 소리 듣기» 버튼을 띄움
     btn.hidden = !(soundBlocked && !!r && r.kind === 'added' && (r.type === 'in' || r.type === 'out'));
   }
-  function playSound(type) {
+  function playMp3Fallback(type) {
     if (!SOUND_SRC[type]) return;
-    lastSoundType = type;
-    soundBlocked = false;
     try {
       var a = soundAudio(type);
       try { a.currentTime = 0; } catch (e0) { /* 아직 준비 전이면 그냥 처음부터 재생 */ }
@@ -586,26 +609,93 @@
       soundBlocked = true; updateSoundBtn();
     }
   }
+  function playVoice(type, fromUserGesture) {
+    var text = greetingText(type);
+    if (!text) return;
+    clearVoiceTimer();
+    try {
+      var synth = window.speechSynthesis;
+      try { synth.cancel(); } catch (e0) { /* 이전 대기 음성 정리 */ }
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ko-KR';
+      u.rate = 1.0;
+      u.pitch = 1.05;
+      var v = pickKoreanVoice();
+      if (v) u.voice = v;
+
+      var started = false;
+      u.onstart = function () {
+        started = true;
+        clearVoiceTimer();
+        soundBlocked = false;
+        updateSoundBtn();
+      };
+      u.onerror = function (ev) {
+        clearVoiceTimer();
+        var err = ev && ev.error;
+        if (err === 'canceled' || err === 'interrupted') return;
+        if (fromUserGesture) {
+          playMp3Fallback(type); // 버튼 눌렀는데도 TTS 실패 시 기존 mp3 대체 재생
+        } else {
+          soundBlocked = true;
+          updateSoundBtn();
+        }
+      };
+
+      synth.speak(u);
+
+      // 일부 모바일 브라우저는 자동재생을 막아도 onerror를 주지 않음 → 650ms 뒤 버튼 노출
+      if (!fromUserGesture) {
+        voiceTimer = setTimeout(function () {
+          voiceTimer = null;
+          if (!started) {
+            soundBlocked = true;
+            updateSoundBtn();
+          }
+        }, 650);
+      }
+    } catch (e) {
+      clearVoiceTimer();
+      playMp3Fallback(type);
+    }
+  }
+  function playSound(type, fromUserGesture) {
+    if (!SOUND_SRC[type]) return;
+    lastSoundType = type;
+    soundBlocked = false;
+    var hasTts = (typeof window !== 'undefined' && 'speechSynthesis' in window &&
+      typeof window.SpeechSynthesisUtterance !== 'undefined');
+    if (hasTts) {
+      playVoice(type, !!fromUserGesture);
+    } else {
+      playMp3Fallback(type);
+    }
+  }
   // 태그 결과에 따른 소리·진동 한 번 — kind:'added'(type:'in'|'out') 또는 kind:'dup'
   function reactToTap(kind, type) {
     if (kind === 'dup') {
+      clearVoiceTimer();
       lastSoundType = null;
       soundBlocked = false;
       vibrateFor('dup');
       return;
     }
     vibrateFor(type);
-    playSound(type);
+    playSound(type, false);
   }
-  // «🔊 소리 듣기» 버튼을 직접 누름 — 사용자가 누른 것이라 이번에는 소리가 납니다
+  // «🔊 소리 듣기» 버튼을 직접 누름 — 사용자가 누른 것이라 이번에는 음성으로 바로 나옵니다
   function onSoundBtnClick() {
     if (!lastSoundType) return;
-    playSound(lastSoundType);
+    playSound(lastSoundType, true);
   }
 
   // 태그 주소(?tag=1)로 열렸는지 — NFC·QR 스티커가 여는 주소
   function tapFromUrl() {
     return /(?:^|[?&])tag=1(?:&|$)/.test(location.search || '');
+  }
+  // 1번(주황) 등록용 QR 주소(?reg=1)로 열렸는지 (2026-12-27)
+  function regFromUrl() {
+    return /(?:^|[?&])reg=1(?:&|$)/.test(location.search || '');
   }
   // 처리 뒤 주소에서 ?tag=1을 지움 → 새로고침해도 또 찍히지 않음
   function stripTagParam() {
@@ -791,6 +881,7 @@
   // 서버 등록 응답 뒤: 새 회원이면 목록에 넣고, 내 이름을 저장한 뒤 태그 화면으로
   //   reset=true — 전에 있던 회원(비밀번호가 없던 예전 회원 · 관리자가 초기화한 회원)이 «이름 + 새 4자리»로 비밀번호를 새로 설정한 경우
   function finishRegister(name, exists, reset) {
+    openedFromRegQr = false; // 방금 신규 가입한 분께 «이미 가입» 안내가 뜨지 않도록 해제 (2026-12-27)
     if (!BY_NAME[name]) {
       SERVER.members.push({ name: name, registeredAt: Date.now() });
       if (!SERVER.tags[name]) SERVER.tags[name] = [];
@@ -917,26 +1008,20 @@
       big.textContent = hm(res.ts) + ' 나갔어요';
       sub.hidden = false;
       sub.textContent = todayText;
-    } else if (open) {                               // 그냥 볼 때 — 지금 계신 상태 (열린 태그)
-      card.className = 'statuscard after';
-      dot.className = 'dotwrap after';
-      big.textContent = '지금 탁구장에 계신 것으로 되어 있습니다';
-      sub.hidden = !(count > 0);
-      sub.textContent = count > 0 ? todayText : '';
-      showArr = true;
-      arr.textContent = hm(tags[tags.length - 1]) + ' 도착';
-    } else if (count > 0) {                          // 그냥 볼 때 — 오늘 짝을 다 찍고 지금은 안 계심
-      card.className = 'statuscard after';
-      dot.className = 'dotwrap before';
-      big.textContent = '아직 안 오셨어요';
-      sub.hidden = false;
-      sub.textContent = todayText;
-    } else {                                         // 아직 태그 없음
+    } else if (openedFromRegQr) {                    // 상황 A: 이미 가입한 회원이 1번(주황) QR(?reg=1) 재촬영 (2026-12-27)
       card.className = 'statuscard before';
       dot.className = 'dotwrap before';
-      big.textContent = '아직 안 오셨어요';
+      big.textContent = '이미 회원 가입하셨습니다';
       sub.hidden = false;
-      sub.textContent = '태그에 휴대폰을 대면 도착으로 기록돼요';
+      sub.textContent = '출석이 필요하시면 오른쪽 QR을 촬영하시거나 분홍 동그란점에 태그해 주세요.';
+    } else {                                         // 상황 B: 그냥 앱 아이콘 눌러 열었을 때 (2026-12-27 확정)
+      card.className = 'statuscard before';
+      dot.className = 'dotwrap before';
+      big.textContent = '오늘 출석 현황입니다';
+      sub.hidden = false;
+      sub.textContent = open
+        ? (todayText + ' · ※ 입실·퇴실을 모두 찍어야 1회로 기록됩니다')
+        : todayText;
     }
     arr.hidden = !showArr;
     undo.hidden = !canUndo(me.key, now);
@@ -1692,7 +1777,8 @@
     }
 
     var tapped = tapFromUrl();          // NFC·QR 주소(?tag=1)로 열렸는지
-    if (tapped) stripTagParam();        // 먼저 주소에서 ?tag=1을 지움 → 새로고침해도 다시 찍지 않음
+    openedFromRegQr = !tapped && regFromUrl(); // 1번(주황) 등록용 QR(?reg=1)로 열렸는지
+    if (tapped || openedFromRegQr) stripTagParam(); // 먼저 주소에서 ?tag=1·?reg=1을 지움 → 새로고침해도 깨끗함
 
     var booted = false;
     function boot() {                   // 서버 state 응답(또는 실패) 뒤에 화면을 그림
