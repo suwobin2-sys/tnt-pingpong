@@ -14,13 +14,16 @@
    - 구글 장부(Apps Script) action=state 를 일정 간격으로 «앞 요청이 끝난 뒤» 다시 확인하고,
      페이지를 연 뒤(또는 [음성 안내 켜기]를 처음 누른 뒤) 새로 들어온 입·퇴실 태그만 1건씩 읽어 줍니다.
    - 입실/퇴실 판별은 기존 앱과 같은 기준(한국시간 그날 태그 개수 홀수=입실, 짝수=퇴실).
+   - 3분 안 중복 태그(서버 dup 응답)는 시트에 기록되지 않고 state 의 dupEvents(최근 5분·최대 20건)로만 옴 —
+     처음 본 것은 침묵하고, 이후 새로 생긴 것만 «○○ 님, 이미 태그하셨어요»(배지 «중복»)로 읽어 줌.
+     dupEvents 가 없는 구버전 서버 응답이어도 오류 없이 그대로 동작함.
    ========================================================================= */
 :root{
   --orange:#CC470C; --orange-dark:#B93E0B; --orange-soft:#FFE9D6;
   --teal:#0C7C76; --teal-dark:#085B57; --teal-soft:#DDF3F1;
   --cream:#FFF6E8; --ink:#14323B; --muted:#566A70; --line:#F0DCC0;
   --card:#FFFFFF; --chip:#FFF3E2;
-  --ok:#15803D; --warn:#C2410C;
+  --ok:#15803D; --warn:#C2410C; --dup:#9A6700;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -96,9 +99,11 @@ body{
 .now-card{transition:background .2s ease, border-color .2s ease}
 .now-card.is-in{border-color:#8ED2CC;background:linear-gradient(160deg,#EDF9F8 0%,#FFFFFF 62%)}
 .now-card.is-out{border-color:#F3B48A;background:linear-gradient(160deg,#FFF3E8 0%,#FFFFFF 62%)}
+.now-card.is-dup{border-color:#E8C476;background:linear-gradient(160deg,#FFF8E3 0%,#FFFFFF 62%)}
 .badge{display:inline-flex;align-items:center;font-size:12.5px;font-weight:900;border-radius:999px;padding:3px 11px;color:#fff;letter-spacing:.02em;white-space:nowrap}
 .badge.in{background:var(--teal)}
 .badge.out{background:var(--orange)}
+.badge.dup{background:var(--dup)}
 .now-text{
   font-size:clamp(30px,4.6vw,54px);font-weight:900;letter-spacing:-.03em;line-height:1.22;
   color:var(--ink);overflow-wrap:anywhere;min-height:1.3em;
@@ -143,6 +148,7 @@ body{
 }
 .hist-item.in{border-left:5px solid var(--teal)}
 .hist-item.out{border-left:5px solid var(--orange)}
+.hist-item.dup{border-left:5px solid #D99A00}
 .h-time{font-size:13px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:2px}
 .h-body{min-width:0}
 .h-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -498,15 +504,21 @@ body{
   // =====================================================================
   // 8. 지금 안내 카드 · 최근 호명 내역 (회원 이름은 textContent 로만 넣음 — XSS 방지)
   // =====================================================================
+  function kindLabel(kind) { return kind === 'in' ? '입실' : (kind === 'out' ? '퇴실' : '중복'); }
+
   function showNow(item) {
     els.nowText.textContent = item.text;
     els.nowText.classList.remove('idle');
     els.nowBadge.hidden = false;
-    els.nowBadge.textContent = item.kind === 'in' ? '입실' : '퇴실';
-    els.nowBadge.className = 'badge ' + (item.kind === 'in' ? 'in' : 'out');
-    els.nowCard.classList.remove('is-in', 'is-out');
-    els.nowCard.classList.add(item.kind === 'in' ? 'is-in' : 'is-out');
-    els.nowSub.textContent = '오늘 ' + item.count + '번째 태그 · ' + fmtTime(item.ts) + ' 찍힘';
+    els.nowBadge.textContent = kindLabel(item.kind);
+    els.nowBadge.className = 'badge ' + item.kind;
+    els.nowCard.classList.remove('is-in', 'is-out', 'is-dup');
+    els.nowCard.classList.add('is-' + item.kind);
+    if (item.kind === 'dup') {
+      els.nowSub.textContent = '3분 안에 다시 찍음 · ' + fmtTime(item.ts);
+    } else {
+      els.nowSub.textContent = '오늘 ' + item.count + '번째 태그 · ' + fmtTime(item.ts) + ' 찍힘';
+    }
   }
 
   function addHistory(item) {
@@ -520,7 +532,7 @@ body{
     els.histList.textContent = '';
     history.forEach(function (item) {
       var li = document.createElement('li');
-      li.className = 'hist-item ' + (item.kind === 'in' ? 'in' : 'out');
+      li.className = 'hist-item ' + item.kind;
 
       var t = document.createElement('span');
       t.className = 'h-time';
@@ -535,8 +547,8 @@ body{
       nm.className = 'h-name';
       nm.textContent = item.name;
       var bd = document.createElement('span');
-      bd.className = 'badge ' + (item.kind === 'in' ? 'in' : 'out');
-      bd.textContent = item.kind === 'in' ? '입실' : '퇴실';
+      bd.className = 'badge ' + item.kind;
+      bd.textContent = kindLabel(item.kind);
       line.appendChild(nm);
       line.appendChild(bd);
 
@@ -618,8 +630,9 @@ body{
   // 10. 응답 해석 — 기준선(처음 본 태그는 저장만) · 새 태그만 시각순으로 큐에
   // =====================================================================
   var seen = new Set();      // "이름|타임스탬프" — 이미 본 태그
+  var seenDup = new Set();   // "이름|시각(ms)" — 이미 본 중복 태그 안내(state.dupEvents)
   var baselineReady = false; // 첫 응답을 기준선으로 삼았는지
-  var lastState = null;      // { now, members:[], names:[], tags:{이름:[ts...]} }
+  var lastState = null;      // { now, members:[], names:[], tags:{이름:[ts...]}, dupEvents:[{name,ts,lastKind}] }
 
   function normalize(data) {
     var now = (typeof data.now === 'number' && isFinite(data.now)) ? data.now : Date.now();
@@ -639,7 +652,17 @@ body{
       arr.sort(function (a, b) { return a - b; });
       tags[nm] = arr;
     });
-    return { now: now, members: members, names: names, tags: tags };
+    // 3분 중복 태그 안내 목록 — 구버전 서버에는 이 필드가 없으므로 없으면 빈 배열로 넘어감
+    var dupSrc = Array.isArray(data.dupEvents) ? data.dupEvents : [];
+    var dupEvents = [];
+    dupSrc.forEach(function (e) {
+      if (!e || typeof e.name !== 'string' || !e.name.trim()) return;
+      var dts = Number(e.ts);
+      if (!isFinite(dts) || dts <= 0) return;
+      dupEvents.push({ name: e.name.trim(), ts: dts, lastKind: (e.lastKind === 'in' ? 'in' : 'out') });
+    });
+    dupEvents.sort(function (a, b) { return a.ts - b.ts; });
+    return { now: now, members: members, names: names, tags: tags, dupEvents: dupEvents };
   }
   function keyOf(name, ts) { return name + '|' + ts; }
 
@@ -649,6 +672,9 @@ body{
     lastState.names.forEach(function (nm) {
       lastState.tags[nm].forEach(function (ts) { seen.add(keyOf(nm, ts)); });
     });
+    if (lastState.dupEvents) {
+      lastState.dupEvents.forEach(function (d) { seenDup.add(keyOf(d.name, d.ts)); });
+    }
     els.stBase.textContent = String(seen.size);
   }
 
@@ -665,22 +691,33 @@ body{
       });
     });
 
+    // 이미 본 중복 안내를 뺀 «새 중복» 수집 (구버전 서버면 st.dupEvents 가 빈 배열)
+    var freshDup = [];
+    st.dupEvents.forEach(function (d) {
+      var kd = keyOf(d.name, d.ts);
+      if (!seenDup.has(kd)) freshDup.push({ name: d.name, ts: d.ts, lastKind: d.lastKind, key: kd });
+    });
+
     if (!baselineReady) {
-      // 최초 기준선: 지금 시트에 있던 태그는 전부 «본 것»으로 저장하고 절대 읽지 않음
+      // 최초 기준선: 지금 시트에 있던 태그와 이미 있던 중복 안내는 전부 «본 것»으로 저장하고 절대 읽지 않음
       fresh.forEach(function (f) { seen.add(f.key); });
+      freshDup.forEach(function (d) { seenDup.add(d.key); });
       baselineReady = true;
       els.stBase.textContent = String(seen.size);
     } else {
-      fresh.sort(function (a, b) { return a.ts - b.ts; });   // 시각 순
+      fresh.sort(function (a, b) { return a.ts - b.ts; });        // 시각 순
       fresh.forEach(function (f) { seen.add(f.key); });
-      if (voiceOn && fresh.length) {
+      freshDup.sort(function (a, b) { return a.ts - b.ts; });
+      freshDup.forEach(function (d) { seenDup.add(d.key); });     // 같은 항목을 다시 받아도 1번만 안내
+      if (voiceOn && (fresh.length || freshDup.length)) {
+        var items = [];
         fresh.forEach(function (f) {
           // 그날(한국시간) 태그 개수: 이 태그까지 포함해 세어 홀수=입실, 짝수=퇴실
           var count = 0;
           var dk = dayKey(f.ts);
           st.tags[f.name].forEach(function (t) { if (t <= f.ts && dayKey(t) === dk) count++; });
           var kind = (count % 2 === 1) ? 'in' : 'out';
-          queue.push({
+          items.push({
             name: f.name,
             ts: f.ts,
             kind: kind,
@@ -688,6 +725,18 @@ body{
             text: f.name + ' 님, ' + (kind === 'in' ? '어서 오세요' : '안녕히 가세요')
           });
         });
+        freshDup.forEach(function (d) {
+          // 3분 안 재태그 — 시트에는 기록되지 않고 dupEvents 로만 들어옴
+          items.push({
+            name: d.name,
+            ts: d.ts,
+            kind: 'dup',
+            lastKind: d.lastKind,
+            text: d.name + ' 님, 이미 태그하셨어요'
+          });
+        });
+        items.sort(function (a, b) { return a.ts - b.ts; });
+        items.forEach(function (it) { queue.push(it); });
         pumpQueue();
       }
     }
