@@ -1,6 +1,9 @@
 /* =========================================================================
    TNT 탁구장 출석 앱 — app.js
-   - 해시 라우팅: #start(처음 시작) · #tag(태그 화면) · #status(지금 현황) · #rank(이용 순위)
+   - 해시 라우팅: #start(처음 시작) · #tag(태그 화면) · #status(지금 현황) · #rank(이용 순위) · #history(내 출석 기록)
+   - 내 출석 기록(2026-12-27): 로그인한 회원의 전체 태그 시각을 날짜별 «짝» 규칙 그대로 묶어
+       일별(기본) · 주별(한국시간 월~일) · 월별(연-월) · 연별(연도) 4개 탭으로 보여 줌
+       (원천: action=state 의 SERVER.tags[내 이름] — 서버·시트 수정 0건)
    - 브라우저 저장(localStorage)만 사용 — 서버 없음
        TNT_ME     : 내 이름·회원 key (다음부터 이 휴대폰이 기억 · 비밀번호 4자리는 저장하지 않음)
        TNT_TAGS   : 회원별 태그 시각 배열  { "<key>": { name, tags: [ts, ...] } }
@@ -130,6 +133,8 @@
   var noticeItems = loadNotices();     // [{id, text, ts}] — 서버 모드: «공지» 시트 값 · 데모: 예시 3줄
   var notices = noticeItems.map(function (n) { return n.text; });   // 전광판에 흐르는 글자
   var rankSel = { period: 'month', crit: 'count' };
+  var histTab = 'day';       // 내 출석 기록 기간 탭: 'day' | 'week' | 'month' | 'year' (기본 일별)
+  var histFrom = 'tag';      // 내 출석 기록에서 «돌아가기»로 갈 화면: 'tag' | 'status'
   var openCards = {};        // 카드 명단 펼침 상태 (all · current · left)
   var noticePaused = false;  // 공지 전광판 멈춤 (두 화면 공용)
   var lastRoute = null;
@@ -764,7 +769,7 @@
   }
 
   // ---------------------------------------------------------------- 해시 라우팅
-  var ROUTES = ['start', 'tag', 'status', 'rank'];
+  var ROUTES = ['start', 'tag', 'status', 'rank', 'history'];
   function hashRoute() {
     var h = String(location.hash || '').replace(/^#\/?/, '').trim();
     return ROUTES.indexOf(h) >= 0 ? h : null;
@@ -781,6 +786,7 @@
     if (!r) { r = me ? 'tag' : 'start'; setHash(r); return show(r); }
     if (r === 'start' && me) { setHash('tag'); return show('tag'); }   // 이미 등록했으면 곧장 태그 화면
     if (r === 'tag' && !me) { setHash('start'); return show('start'); } // 등록 전에는 태그 화면에 들어갈 수 없음
+    if (r === 'history' && !me) { setHash('start'); return show('start'); } // 등록 전에는 내 출석 기록에 들어갈 수 없음
     return show(r);
   }
 
@@ -796,14 +802,16 @@
     }
     else if (r === 'status') renderStatus();
     else if (r === 'rank') renderRank();
+    else if (r === 'history') renderHistory();
     applyTickerState();
     measureTickers();
-    if ((r === 'status' || r === 'rank') && SERVER.mode === 'server') refreshServerState();
+    if ((r === 'status' || r === 'rank' || r === 'history') && SERVER.mode === 'server') refreshServerState();
   }
   function renderCurrent() {
     if (lastRoute === 'tag') renderTag();
     else if (lastRoute === 'status') renderStatus();
     else if (lastRoute === 'rank') renderRank();
+    else if (lastRoute === 'history') renderHistory();
     else if (lastRoute === 'start') renderStart();
   }
 
@@ -1242,6 +1250,188 @@
     if (p && PERIOD_LABEL[p]) rankSel.period = p;
     if (c && CRIT_LABEL[c]) rankSel.crit = c;
     renderRank();
+  }
+
+  // ---------------------------------------------------------------- 화면 5 : 내 출석 기록 (일별·주별·월별·연별, 2026-12-27)
+  //  · 원천: SERVER.tags[내 이름] (서버 모드) · 이 브라우저 저장 + 오늘 데모 태그 (데모)
+  //  · 같은 날 «짝» 규칙 100% 동일 (dayKey · sessionsOfTags · sumMinutes):
+  //      하루(한국시간 자정~자정) 안에서만 입실→퇴실을 짝지음 · 짝이 안 맞는 마지막 홀수 태그는 횟수·시간 제외
+  //  · 주별 = 한국시간 월요일~일요일 · 월별 = 연-월 · 연별 = 연도 — 각각 최신 기간부터 내림차순
+  //  · 출석일 = 완성된 짝이 1회 이상 있는 날의 수 (한 번만 찍은 홀수 태그만 있는 날은 출석일 0)
+  //  · 일별 카드에는 홀수 태그가 있는 날 «진행 중 / 퇴실 미완료» 배지와 그 시각을 그대로 보여 줌
+  var HIST_TAB_LABEL = { day: '일별', week: '주별', month: '월별', year: '연별' };
+  var HIST_WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+  var HIST_KST = 9 * 3600 * 1000;               // 한국시간 = UTC+9
+
+  // 내 전체 태그 시각(오름차순 · 같은 시각 중복 제거)
+  function historyMyTags() {
+    if (!me) return [];
+    var arr = [];
+    if (SERVER.mode === 'server') {
+      arr = (SERVER.tags[me.name] || []).slice();
+    } else {
+      var rec = tagStore[me.key];
+      if (rec && rec.tags) arr = rec.tags.slice();
+      if (me.key.indexOf('demo:') === 0 && DEMO_TAGS[me.name]) {
+        var today = dayKey(Date.now());
+        DEMO_TAGS[me.name].forEach(function (t) { arr.push(kstTs(today, t)); });
+      }
+    }
+    arr = arr.filter(function (t) { return typeof t === 'number' && isFinite(t) && t > 0; })
+      .sort(function (a, b) { return a - b; });
+    return arr.filter(function (t, i) { return i === 0 || arr[i - 1] !== t; });
+  }
+
+  // 한국시간 날짜 조각(연·월·일·요일·연월·연월일) — 기기 시간대와 상관없이 한국시간으로
+  function kstParts(ts) {
+    var t = new Date(ts + HIST_KST);
+    var y = t.getUTCFullYear(), m = t.getUTCMonth() + 1, d = t.getUTCDate();
+    return {
+      y: y, m: m, d: d, w: t.getUTCDay(),
+      ym: y + '-' + pad2(m),
+      ymd: y + '-' + pad2(m) + '-' + pad2(d)
+    };
+  }
+  // 그 시각이 속한 한국시간 주(월요일 00:00)의 시작 ms
+  function kstWeekStart(ts) {
+    var t = new Date(ts + HIST_KST);
+    var back = (t.getUTCDay() + 6) % 7;          // 월=0 … 일=6
+    return Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - back) - HIST_KST;
+  }
+
+  // 날짜별 기록(최신 날짜부터) — 하루 안에서만 짝지음 · 홀수 마지막 태그는 oddTs 로 남김
+  function historyDays() {
+    var byDay = {};
+    historyMyTags().forEach(function (ts) {
+      var k = dayKey(ts);
+      (byDay[k] = byDay[k] || []).push(ts);
+    });
+    return Object.keys(byDay).sort().reverse().map(function (k) {
+      var tags = byDay[k].sort(function (a, b) { return a - b; });
+      var ses = sessionsOfTags(tags);
+      return {
+        day: k, tags: tags, sessions: ses,
+        count: ses.length, minutes: sumMinutes(ses),
+        oddTs: (tags.length % 2 === 1) ? tags[tags.length - 1] : null
+      };
+    });
+  }
+
+  // 기간(주·월·연)별 묶음 — 날짜별 «완성된 짝»을 그대로 합산 (날을 넘어 짝짓지 않음)
+  function historyPeriods(tab, days) {
+    var map = {};
+    days.forEach(function (d) {
+      var dayStart = kstTs(d.day, '00:00');
+      var p = kstParts(dayStart);
+      var key;
+      if (tab === 'week') key = dayKey(kstWeekStart(dayStart));     // 그 주 월요일 날짜
+      else if (tab === 'month') key = p.ym;                       // 연-월
+      else key = String(p.y);                                      // 연도
+      if (!map[key]) map[key] = { key: key, count: 0, minutes: 0, days: 0 };
+      map[key].count += d.count;
+      map[key].minutes += d.minutes;
+      if (d.count > 0) map[key].days += 1;                         // 출석일: 완성된 짝이 있는 날
+    });
+    return Object.keys(map).sort().reverse().map(function (k) { return map[k]; });
+  }
+
+  // «12/21(월) ~ 12/27(일)» — 해가 다르면 앞뒤에 연도를 붙이고, 올해가 아니면 앞에 연도
+  function historyWeekLabel(weekKey) {
+    var s = kstTs(weekKey, '00:00');
+    var e = s + 6 * 86400000;
+    var a = kstParts(s), b = kstParts(e);
+    var nowY = kstParts(Date.now()).y;
+    var left = (a.y !== nowY || a.y !== b.y ? a.y + '년 ' : '') + a.m + '/' + a.d + '(' + HIST_WEEKDAY[a.w] + ')';
+    var right = (a.y !== b.y ? b.y + '년 ' : '') + b.m + '/' + b.d + '(' + HIST_WEEKDAY[b.w] + ')';
+    return left + ' ~ ' + right;
+  }
+
+  function historyTotals(days) {
+    var count = 0, minutes = 0, attendDays = 0;
+    days.forEach(function (d) {
+      count += d.count;
+      minutes += d.minutes;
+      if (d.count > 0) attendDays += 1;
+    });
+    return { count: count, minutes: minutes, days: attendDays };
+  }
+
+  function renderHistory() {
+    if (!me) return;
+    $('#hist-who').textContent = me.name;
+    $all('#screen-history .fchip[data-htab]').forEach(function (c) {
+      var on = c.getAttribute('data-htab') === histTab;
+      c.classList.toggle('sel', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+
+    var days = historyDays();
+    var tot = historyTotals(days);
+    $('#hist-sum-lab').textContent = HIST_TAB_LABEL[histTab] + ' 전체 누적';
+    $('#hist-sum-main').innerHTML = '총 <b>' + tot.count + '회</b> · <b>' + esc(fmtDuration(tot.minutes)) + '</b>';
+    $('#hist-sum-sub').innerHTML = '출석 <b>' + tot.days + '일</b>';
+
+    var list = $('#hist-list');
+    if (!days.length) {
+      // 기록 0건(신규 가입자 등) — 깔끔한 빈 상태 안내
+      list.innerHTML = '<div class="histempty"><div class="he-ico" aria-hidden="true">' +
+        '<svg viewBox="0 0 64 64" width="46" height="46"><rect x="8" y="12" width="48" height="44" rx="10" fill="#FFFFFF" stroke="#F0DCC0" stroke-width="2.5"/>' +
+        '<path d="M8 22a10 10 0 0 1 10-10h28a10 10 0 0 1 10 10v4H8z" fill="#CC470C"/>' +
+        '<rect x="20" y="6" width="5" height="12" rx="2.5" fill="#0C7C76"/><rect x="39" y="6" width="5" height="12" rx="2.5" fill="#0C7C76"/>' +
+        '<circle cx="21" cy="36" r="3.2" fill="#FFC83D"/><circle cx="32" cy="36" r="3.2" fill="#F0DCC0"/><circle cx="43" cy="36" r="3.2" fill="#F0DCC0"/>' +
+        '<circle cx="21" cy="46" r="3.2" fill="#0C7C76"/><circle cx="32" cy="46" r="3.2" fill="#FF8A1F"/><circle cx="43" cy="46" r="3.2" fill="#F0DCC0"/></svg></div>' +
+        '<p>아직 출석 기록이 없어요. <br>태그하면 여기에 날짜별로 쌓여요.</p></div>';
+      return;
+    }
+
+    if (histTab === 'day') {
+      var today = dayKey(Date.now());
+      list.innerHTML = days.map(function (d) {
+        var p = kstParts(kstTs(d.day, '00:00'));
+        var badge = d.oddTs ? '<span class="hc-badge">진행 중 / 퇴실 미완료</span>' : '';
+        var ses = d.sessions.map(function (s) {
+          return '<li><span class="t">' + esc(hm(s.inTs)) + ' → ' + esc(hm(s.outTs)) + '</span>' +
+            '<span class="m">(' + Math.round(s.minutes) + '분)</span></li>';
+        }).join('');
+        if (d.oddTs) {
+          ses += '<li class="odd"><span class="t">' + esc(hm(d.oddTs)) + ' → 퇴실 미완료</span>' +
+            '<span class="m">(횟수 제외)</span></li>';
+        }
+        return '<div class="histcard' + (d.day === today ? ' today' : '') + '">' +
+          '<div class="hc-head"><span class="hc-title">' + p.y + '년 ' + p.m + '월 ' + p.d + '일 (' + HIST_WEEKDAY[p.w] + ')</span>' + badge + '</div>' +
+          '<div class="hc-sum">완성 <b>' + d.count + '회</b> · <b>' + esc(fmtDuration(d.minutes)) + '</b></div>' +
+          (ses ? '<ul class="hc-ses">' + ses + '</ul>' : '') +
+        '</div>';
+      }).join('');
+      return;
+    }
+
+    var periods = historyPeriods(histTab, days);
+    list.innerHTML = periods.map(function (g) {
+      var title;
+      if (histTab === 'week') title = historyWeekLabel(g.key);
+      else if (histTab === 'month') title = g.key.slice(0, 4) + '년 ' + Number(g.key.slice(5, 7)) + '월';
+      else title = g.key + '년';
+      return '<div class="histcard" data-hkey="' + esc(g.key) + '">' +
+        '<div class="hc-head"><span class="hc-title">' + esc(title) + '</span></div>' +
+        '<div class="hc-sum">출석 <b>' + g.days + '일</b> · <b>' + g.count + '회</b> · <b>' + esc(fmtDuration(g.minutes)) + '</b></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function onHistoryClick(e) {
+    var chip = e.target.closest ? e.target.closest('.fchip[data-htab]') : null;
+    if (!chip) return;
+    var t = chip.getAttribute('data-htab');
+    if (!HIST_TAB_LABEL[t]) return;
+    histTab = t;
+    renderHistory();
+  }
+  // 내 출석 기록 열기 — 들어온 화면(태그/현황)을 기억해 «돌아가기»가 그리로 가고, 탭은 항상 «일별»부터
+  function openHistory(from) {
+    histFrom = (from === 'status') ? 'status' : 'tag';
+    histTab = 'day';
+    go('history');
   }
 
   // ---------------------------------------------------------------- 공지 전광판 (한 줄 마퀴)
@@ -1705,6 +1895,12 @@
     $('#screen-rank').addEventListener('click', onRankClick);
     $('#btn-rank-status').addEventListener('click', function () { go('status'); });
     $('#btn-rank-tag').addEventListener('click', function () { go('tag'); });
+
+    // 내 출석 기록 화면 (#history) — 태그 화면·현황 화면 두 곳에서 진입, 탭 4개, 돌아가기
+    $('#btn-tag-history').addEventListener('click', function () { openHistory('tag'); });
+    $('#btn-to-history').addEventListener('click', function () { openHistory('status'); });
+    $('#screen-history').addEventListener('click', onHistoryClick);
+    $('#hist-back').addEventListener('click', function () { go(histFrom); });
 
     $all('.ticker').forEach(function (tk) {
       tk.addEventListener('click', toggleNoticePause);

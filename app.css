@@ -441,6 +441,68 @@ input { font: inherit; letter-spacing: inherit; }
 .award .a1 { font-size: 15px; font-weight: 900; color: var(--ink); letter-spacing: -0.02em; }
 .award .a2 { font-size: 11.5px; font-weight: 700; color: #6B4A00; }
 
+/* =========================================================================
+   화면 5 : 내 출석 기록 (#history) — 2026-12-27
+   일별(기본) · 주별 · 월별 · 연별 탭 · 상단 요약 카드(청록) · 기간별 흰 카드
+   ========================================================================= */
+.history-content { padding-top: 2px; }
+.histtitle { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px; margin-top: 4px; }
+.histtitle h1 { margin: 0; font-size: 31px; font-weight: 900; letter-spacing: -0.035em; line-height: 1.1; }
+.histtitle .sub { font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.histfilters { margin-top: 10px; padding: 8px; display: block; }
+.histchips { display: flex; gap: 4px; }
+.histsum {
+  position: relative; overflow: hidden; margin-top: 9px; border-radius: 16px; padding: 13px 14px 12px;
+  background: linear-gradient(140deg, #0C7F79 0%, #0B7A74 45%, #085B57 100%);
+  color: #FFFFFF; box-shadow: 0 12px 26px rgba(9,100,96,.26);
+}
+.histsum::after {
+  content: ''; position: absolute; right: 0; bottom: -34px; width: 80px; height: 80px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #FFE08A 0%, #FFC83D 45%, #F2A900 100%); opacity: .55;
+}
+.histsum-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.histsum-lab { font-size: 13px; font-weight: 800; color: #FFE9CE; letter-spacing: -0.01em; }
+.histback {
+  display: inline-flex; align-items: center; gap: 2px; padding: 5px 11px 5px 8px; border-radius: 999px;
+  background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.55); color: #FFFFFF;
+  font-size: 12.5px; font-weight: 800; line-height: 1.2; white-space: nowrap; position: relative; z-index: 1;
+}
+.histback .chev { font-size: 15px; line-height: 1; margin-top: -1px; }
+.histback:active { transform: translateY(1px); }
+.histsum-main { position: relative; z-index: 1; margin-top: 6px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
+.histsum-main b { font-weight: 900; }
+.histsum-sub { position: relative; z-index: 1; margin-top: 1px; font-size: 13px; font-weight: 700; color: #D7F1EC; }
+.histsum-sub b { color: #FFFFFF; font-weight: 900; }
+.histlist { margin-top: 9px; display: flex; flex-direction: column; gap: 8px; }
+.histcard {
+  background: #FFFFFF; border: 1.5px solid var(--line); border-radius: 15px; padding: 12px 13px;
+  box-shadow: 0 7px 18px rgba(20,50,59,.07);
+}
+.histcard.today { border-color: #F7B98D; background: #FFFBF5; }
+.hc-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 6px; }
+.hc-title { font-size: 16.5px; font-weight: 900; letter-spacing: -0.02em; color: var(--ink); line-height: 1.25; }
+.hc-badge {
+  display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px;
+  background: #FFE7D1; border: 1px solid #F7B98D; color: var(--orange-dark);
+  font-size: 10.5px; font-weight: 800; line-height: 1.2; letter-spacing: 0; white-space: nowrap;
+}
+.hc-sum { margin-top: 3px; font-size: 14px; font-weight: 700; color: #3E5459; }
+.hc-sum b { color: var(--orange-dark); font-weight: 900; }
+.hc-ses { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px dashed #EBD6B8; display: flex; flex-direction: column; gap: 4px; }
+.hc-ses li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.hc-ses .t { font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+.hc-ses .m { font-size: 12px; font-weight: 800; color: var(--teal-text); white-space: nowrap; }
+.hc-ses li.odd .t, .hc-ses li.odd .m { color: var(--orange-dark); }
+.histempty {
+  background: #FFFFFF; border: 1.5px dashed #E3CBA8; border-radius: 15px; padding: 26px 16px;
+  text-align: center; color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.55;
+}
+.histempty .he-ico { line-height: 1; margin-bottom: 8px; }
+.histempty .he-ico svg { display: block; margin: 0 auto; }
+.histempty p { margin: 0; }
+/* #tag 화면: «내 출석 기록 보기» 버튼 — 오늘 카드·취소 버튼 아래 가운데 */
+.histlink { margin: 14px auto 0; align-self: center; }
+
 /* ---------- 회원 상세 시트 ---------- */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(20,50,59,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
 .sheet {
@@ -541,4 +603,9 @@ input { font: inherit; letter-spacing: inherit; }
   .title-row h1 { font-size: 29px; }
   .statusbig { font-size: 26px; }
   .statuscard.after .statusbig { font-size: 21.5px; }
+  /* 내 출석 기록 — 좁은 화면(360px) 보정 */
+  .histtitle h1 { font-size: 27px; }
+  .histsum-main { font-size: 20px; }
+  .histback { font-size: 12px; padding: 4px 9px 4px 6px; }
+  .hc-title { font-size: 15.5px; }
 }
