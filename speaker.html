@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0C7C76">
+<meta name="robots" content="noindex">
+<title>TNT 탁구장 · 카운터 자동 음성 안내</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%93%3C/text%3E%3C/svg%3E">
+<style>
+/* =========================================================================
+   TNT 탁구장 — 카운터 노트북·공기계 전용 «자동 음성 안내» 페이지 (speaker.html)
+   - 완전 독립 파일: 외부 CSS·JS 없음. 기존 앱 파일(index.html·app.js·app.css·sw.js 등)은 건드리지 않음.
+   - 구글 장부(Apps Script) action=state 를 일정 간격으로 «앞 요청이 끝난 뒤» 다시 확인하고,
+     페이지를 연 뒤(또는 [음성 안내 켜기]를 처음 누른 뒤) 새로 들어온 입·퇴실 태그만 1건씩 읽어 줍니다.
+   - 입실/퇴실 판별은 기존 앱과 같은 기준(한국시간 그날 태그 개수 홀수=입실, 짝수=퇴실).
+   ========================================================================= */
+:root{
+  --orange:#CC470C; --orange-dark:#B93E0B; --orange-soft:#FFE9D6;
+  --teal:#0C7C76; --teal-dark:#085B57; --teal-soft:#DDF3F1;
+  --cream:#FFF6E8; --ink:#14323B; --muted:#566A70; --line:#F0DCC0;
+  --card:#FFFFFF; --chip:#FFF3E2;
+  --ok:#15803D; --warn:#C2410C;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  background:linear-gradient(180deg,#FFF9F0 0%,#FFF6E8 55%,#F5ECDD 100%);
+  color:var(--ink); min-height:100vh; font-size:16px; line-height:1.45;
+  -webkit-font-smoothing:antialiased; word-break:keep-all;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 18px 26px;display:flex;flex-direction:column;gap:14px;min-width:0}
+
+/* ---------- 상단 머리 ---------- */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand svg{flex:none;display:block}
+.brand .t1{font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.brand .t1 b{color:var(--orange-dark);font-weight:900}
+.brand .t2{font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
+@media (max-width:520px){ .brand .t1{font-size:17px} .brand .t2{font-size:12px} }
+.conn{font-size:13.5px;font-weight:800;border-radius:999px;padding:7px 14px;border:1px solid var(--line);background:#fff;color:var(--muted);white-space:nowrap}
+.conn.ok{background:#EAF7EE;border-color:#9FD6B0;color:var(--ok)}
+.conn.warn{background:#FFF0E4;border-color:#F3B48A;color:var(--warn)}
+.conn.init{background:#fff}
+
+/* ---------- 가운데 큰 음성 버튼 ---------- */
+.hero{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0 2px}
+.voice-btn{
+  appearance:none;border:0;cursor:pointer;font-family:inherit;
+  font-size:26px;font-weight:900;letter-spacing:-.01em;color:#fff;
+  padding:18px 44px;border-radius:999px;
+  background:linear-gradient(180deg,#0E918A 0%,#0C7C76 55%,#096460 100%);
+  box-shadow:0 10px 24px rgba(12,124,118,.28), inset 0 1px 0 rgba(255,255,255,.28);
+  transition:transform .08s ease, box-shadow .15s ease, background .15s ease;
+  max-width:100%; white-space:nowrap;
+}
+.voice-btn:hover{transform:translateY(-1px)}
+.voice-btn:active{transform:translateY(1px)}
+.voice-btn.on{
+  background:linear-gradient(180deg,#E05312 0%,#CC470C 55%,#B93E0B 100%);
+  box-shadow:0 10px 24px rgba(204,71,12,.28), inset 0 1px 0 rgba(255,255,255,.25);
+}
+.voice-btn:focus-visible{outline:4px solid #FFC83D;outline-offset:3px}
+@media (max-width:520px){ .voice-btn{font-size:21px;padding:15px 26px} }
+.voice-state{
+  margin:0;font-size:15.5px;font-weight:800;border-radius:999px;padding:7px 16px;
+  border:1px solid var(--line);background:#fff;color:var(--muted);text-align:center;max-width:100%;
+}
+.voice-state.state-on{background:#EAF7EE;border-color:#9FD6B0;color:var(--ok)}
+.voice-state.state-speak{background:#E7F6F4;border-color:#8ED2CC;color:var(--teal-dark)}
+.voice-state.state-warn{background:#FFF0E4;border-color:#F3B48A;color:var(--warn)}
+.voice-state.state-off{background:#fff}
+
+/* ---------- 카드 격자 ---------- */
+.grid{
+  display:grid;gap:14px;align-items:start;min-width:0;
+  grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+  grid-template-areas:"now hist" "set hist";
+}
+.now-card{grid-area:now}
+.set-card{grid-area:set}
+.hist-card{grid-area:hist}
+@media (max-width:900px){
+  .grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"now" "set" "hist"}
+}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:22px;
+  padding:18px 20px;box-shadow:0 6px 18px rgba(20,50,59,.06);min-width:0;
+}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:800;color:var(--muted);letter-spacing:.01em;margin-bottom:10px}
+.count{font-size:12.5px;font-weight:800;color:var(--teal-dark);background:var(--teal-soft);border-radius:999px;padding:3px 10px}
+
+/* ---------- 지금 안내 카드 ---------- */
+.now-card{transition:background .2s ease, border-color .2s ease}
+.now-card.is-in{border-color:#8ED2CC;background:linear-gradient(160deg,#EDF9F8 0%,#FFFFFF 62%)}
+.now-card.is-out{border-color:#F3B48A;background:linear-gradient(160deg,#FFF3E8 0%,#FFFFFF 62%)}
+.badge{display:inline-flex;align-items:center;font-size:12.5px;font-weight:900;border-radius:999px;padding:3px 11px;color:#fff;letter-spacing:.02em;white-space:nowrap}
+.badge.in{background:var(--teal)}
+.badge.out{background:var(--orange)}
+.now-text{
+  font-size:clamp(30px,4.6vw,54px);font-weight:900;letter-spacing:-.03em;line-height:1.22;
+  color:var(--ink);overflow-wrap:anywhere;min-height:1.3em;
+}
+.now-text.idle{color:#9AA8AC;font-weight:800}
+.now-sub{margin:8px 0 0;font-size:14.5px;font-weight:600;color:var(--muted);overflow-wrap:anywhere}
+
+/* ---------- 목소리·확인 설정 ---------- */
+.set-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:560px){ .set-grid{grid-template-columns:minmax(0,1fr)} }
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field>span{font-size:13px;font-weight:800;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.field>span b{color:var(--teal-dark)}
+.field select,.field input[type=range]{width:100%;min-width:0;font-family:inherit}
+.field select{
+  font-size:15px;font-weight:700;color:var(--ink);background:#FFFDF9;border:1px solid var(--line);
+  border-radius:12px;padding:10px 12px;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23566A70' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;padding-right:34px;
+  text-overflow:ellipsis;
+}
+.field select:focus-visible,.field input[type=range]:focus-visible{outline:3px solid #0C7C76;outline-offset:2px}
+.field input[type=range]{accent-color:var(--teal);height:38px;margin:0}
+.set-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.btn-ghost{
+  appearance:none;cursor:pointer;font-family:inherit;font-size:15px;font-weight:800;color:var(--teal-dark);
+  background:#F2FAF9;border:1.5px solid #8ED2CC;border-radius:999px;padding:10px 20px;white-space:nowrap;
+}
+.btn-ghost:hover{background:#E3F5F3}
+.btn-ghost:active{transform:translateY(1px)}
+.btn-ghost:focus-visible{outline:3px solid #0C7C76;outline-offset:2px}
+.hint{font-size:12.5px;font-weight:600;color:var(--muted)}
+
+/* ---------- 최근 호명 내역 ---------- */
+.hist-card{display:flex;flex-direction:column}
+.empty{margin:6px 0 2px;font-size:14.5px;font-weight:600;color:#9AA8AC;text-align:center;padding:26px 6px;line-height:1.6}
+.hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:520px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media (max-width:900px){ .hist{max-height:360px} }
+.hist-item{
+  display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;align-items:start;
+  border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#FFFDF9;
+}
+.hist-item.in{border-left:5px solid var(--teal)}
+.hist-item.out{border-left:5px solid var(--orange)}
+.h-time{font-size:13px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:2px}
+.h-body{min-width:0}
+.h-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.h-name{font-size:16px;font-weight:900;letter-spacing:-.01em;overflow-wrap:anywhere}
+.h-text{font-size:14px;font-weight:700;color:var(--ink);margin-top:2px;overflow-wrap:anywhere}
+
+/* ---------- 상태 표시줄 ---------- */
+.statusbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted);
+  background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;white-space:nowrap;
+}
+.pill b{color:var(--ink);font-weight:900;font-variant-numeric:tabular-nums}
+.dot{width:9px;height:9px;border-radius:50%;background:#B8C4C8;display:inline-block;flex:none}
+.dot.ok{background:#22A04E}
+.dot.warn{background:#E05312}
+.wakenote{margin:0;font-size:13px;font-weight:700;color:var(--warn);background:#FFF3E8;border:1px solid #F3B48A;border-radius:12px;padding:9px 13px}
+.footnote{margin:0;font-size:12.5px;font-weight:600;color:#8A989C}
+@media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 100 100" aria-hidden="true">
+        <defs><linearGradient id="lg-tnt-spk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E8F88"/><stop offset="1" stop-color="#085B57"/></linearGradient></defs>
+        <rect x="0" y="0" width="100" height="100" rx="28" fill="url(#lg-tnt-spk)"/>
+        <g transform="rotate(-24 46 44)"><rect x="34" y="58" width="20" height="34" rx="10" fill="#FFE2C6"/><ellipse cx="44" cy="38" rx="25" ry="27" fill="#FFFFFF"/></g>
+        <circle cx="76" cy="28" r="12" fill="#FFC83D"/>
+        <path d="M67 28 a9 9 0 0 1 9 -9" stroke="#E39A00" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="t1"><b>TNT</b> 탁구장</div>
+        <div class="t2">카운터 자동 음성 안내</div>
+      </div>
+    </div>
+    <div class="conn init" id="connBadge" role="status" aria-live="polite">연결 중…</div>
+  </header>
+
+  <section class="hero" aria-label="음성 안내 켜기">
+    <button id="btnVoice" class="voice-btn" type="button" aria-pressed="false">🔊 음성 안내 켜기</button>
+    <p id="voiceState" class="voice-state state-off">음성 안내가 꺼져 있습니다 — 버튼을 누르면 시작합니다</p>
+  </section>
+
+  <main class="grid">
+
+    <section class="card now-card" id="nowCard" aria-live="polite">
+      <div class="card-h"><span>지금 안내</span><span id="nowBadge" class="badge" hidden>입실</span></div>
+      <div id="nowText" class="now-text idle">대기 중...</div>
+      <p id="nowSub" class="now-sub">새로 찍힌 입·퇴실 태그를 기다리고 있습니다.</p>
+    </section>
+
+    <section class="card set-card" aria-label="목소리와 확인 설정">
+      <div class="card-h"><span>목소리 · 확인 설정</span></div>
+      <div class="set-grid">
+        <label class="field" for="selVoice"><span>목소리</span>
+          <select id="selVoice"></select>
+        </label>
+        <label class="field" for="selRate"><span>속도</span>
+          <select id="selRate">
+            <option value="0.9">조금 천천히 (0.9)</option>
+            <option value="1" selected>보통 (1.0)</option>
+            <option value="1.1">조금 빠르게 (1.1)</option>
+          </select>
+        </label>
+        <label class="field" for="rngVol"><span>볼륨 <b id="volVal">80%</b></span>
+          <input id="rngVol" type="range" min="0" max="100" step="5" value="80">
+        </label>
+        <label class="field" for="selInterval"><span>확인 간격</span>
+          <select id="selInterval">
+            <option value="2" selected>2초</option>
+            <option value="3">3초</option>
+            <option value="5">5초</option>
+          </select>
+        </label>
+      </div>
+      <div class="set-actions">
+        <button id="btnTest" class="btn-ghost" type="button">🔈 테스트 소리 듣기</button>
+        <span id="ttsHint" class="hint"></span>
+      </div>
+    </section>
+
+    <section class="card hist-card" aria-label="최근 호명 내역">
+      <div class="card-h"><span>최근 호명 내역</span><span id="histCount" class="count">0건</span></div>
+      <p id="histEmpty" class="empty">아직 호명 내역이 없습니다.<br>새 태그가 들어오면 여기에 쌓입니다.</p>
+      <ol id="histList" class="hist"></ol>
+    </section>
+
+  </main>
+
+  <footer class="statusbar" aria-label="상태">
+    <span class="pill"><i class="dot" id="dotConn"></i><span id="stConn">연결 중…</span></span>
+    <span class="pill">마지막 확인 <b id="stLast">–</b></span>
+    <span class="pill">확인 간격 <b id="stInterval">2초</b></span>
+    <span class="pill">등록 회원 <b id="stMembers">–</b></span>
+    <span class="pill">오늘 태그 <b id="stToday">–</b></span>
+    <span class="pill">이전 기록 <b id="stBase">–</b> 안내 안 함</span>
+  </footer>
+  <p id="wakeNote" class="wakenote" hidden></p>
+  <p class="footnote">※ 이 노트북(공기계)에서 창을 닫지 말고 켜 두세요. 브라우저 전체 화면(F11)으로 두면 보기 편합니다.</p>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================================
+  // 1. 기본 상수 — 주소는 기존 app.js 54행의 정본 URL 그대로
+  // =====================================================================
+  var API_URL = 'https://script.google.com/macros/s/AKfycbwU0QKGJd5ET0tKPam6HzY9s-y8sgb2OqsbLKhrDFKPT75Lb2znO_Y8JkPOzgakbQ3nTQ/exec';
+  var TZ = 'Asia/Seoul';                 // 하루 기준: 자정~자정, 한국시간 (기존 앱과 동일)
+  var LS_KEY = 'TNT_SPEAKER_SETTINGS_V1'; // 목소리·속도·볼륨·확인 간격 저장
+  var GREETING = '음성 안내를 시작합니다';
+  var TEST_IN = '홍길동 님, 어서 오세요';
+  var TEST_OUT = '홍길동 님, 안녕히 가세요';
+  var RETRY_MS = 5000;                    // 네트워크 실패 시 5초 뒤 자동 재시도
+  var FETCH_TIMEOUT_MS = 12000;           // 한 번의 확인이 이보다 길면 실패로 봄
+  var MAX_HIST = 30;                      // 최근 호명 내역 최대 건수
+
+  // =====================================================================
+  // 2. 화면 요소
+  // =====================================================================
+  function $(id) { return document.getElementById(id); }
+  var els = {
+    connBadge: $('connBadge'),
+    btnVoice: $('btnVoice'),
+    voiceState: $('voiceState'),
+    nowCard: $('nowCard'),
+    nowBadge: $('nowBadge'),
+    nowText: $('nowText'),
+    nowSub: $('nowSub'),
+    selVoice: $('selVoice'),
+    selRate: $('selRate'),
+    rngVol: $('rngVol'),
+    volVal: $('volVal'),
+    selInterval: $('selInterval'),
+    btnTest: $('btnTest'),
+    ttsHint: $('ttsHint'),
+    histCount: $('histCount'),
+    histEmpty: $('histEmpty'),
+    histList: $('histList'),
+    dotConn: $('dotConn'),
+    stConn: $('stConn'),
+    stLast: $('stLast'),
+    stInterval: $('stInterval'),
+    stMembers: $('stMembers'),
+    stToday: $('stToday'),
+    stBase: $('stBase'),
+    wakeNote: $('wakeNote')
+  };
+
+  // =====================================================================
+  // 3. 설정 저장/복원 (localStorage)
+  // =====================================================================
+  var DEFAULTS = { voiceURI: '', rate: 1.0, volume: 80, interval: 2 };
+  var settings = loadSettings();
+
+  function loadSettings() {
+    var s = { voiceURI: DEFAULTS.voiceURI, rate: DEFAULTS.rate, volume: DEFAULTS.volume, interval: DEFAULTS.interval };
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return s;
+      var o = JSON.parse(raw);
+      if (!o || typeof o !== 'object') return s;
+      if (typeof o.voiceURI === 'string') s.voiceURI = o.voiceURI;
+      if (o.rate === 0.9 || o.rate === 1 || o.rate === 1.1) s.rate = Number(o.rate);
+      if (typeof o.volume === 'number' && isFinite(o.volume)) s.volume = Math.max(0, Math.min(100, Math.round(o.volume)));
+      if (o.interval === 2 || o.interval === 3 || o.interval === 5) s.interval = Number(o.interval);
+    } catch (e) { /* 저장값이 깨져 있으면 기본값으로 */ }
+    return s;
+  }
+  function saveSettings() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch (e) { /* 저장 실패는 조용히 */ }
+  }
+
+  // =====================================================================
+  // 4. 한국시간(KST) 날짜·시각 도우미
+  // =====================================================================
+  var _timeFmt = null, _dayFmt = null;
+  function fmtTime(ts) {
+    if (!_timeFmt) _timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    return _timeFmt.format(new Date(ts));
+  }
+  function dayKey(ts) {
+    if (!_dayFmt) _dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+    return _dayFmt.format(new Date(ts));     // YYYY-MM-DD (한국시간)
+  }
+
+  // =====================================================================
+  // 5. 목소리 목록 (한국어 우선, 자연스러운 목소리 자동 우선)
+  // =====================================================================
+  var voices = [];
+
+  function isKoVoice(v) {
+    var l = String(v && v.lang || '').toLowerCase().replace('_', '-');
+    return l === 'ko' || l.indexOf('ko-') === 0;
+  }
+  function voiceId(v) { return String((v && (v.voiceURI || v.name)) || ''); }
+  function voiceRank(v) {
+    var n = String(v && v.name || '').toLowerCase();
+    var l = String(v && v.lang || '').toLowerCase().replace('_', '-');
+    var s = 0;
+    if (isKoVoice(v)) s += 100;
+    if (l === 'ko-kr') s += 10;                           // 한국어(대한민국) 우선
+    if (/natural|online|neural/.test(n)) s += 20;          // Edge «온라인(자연)» 목소리
+    if (/google/.test(n)) s += 15;                         // Chrome 구글 한국어 목소리
+    if (/sunhi|heami|yuna|injoon|hyunsu|bongjin|gookmin|jiyoung|seoyeon|jimin|유나|선히/.test(n)) s += 5;
+    if (v && v['default']) s += 2;
+    if (v && v.localService) s += 1;
+    return s;
+  }
+  function loadVoices() {
+    var list = [];
+    try { if (window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function') list = window.speechSynthesis.getVoices() || []; } catch (e) { list = []; }
+    list = Array.prototype.slice.call(list);
+    voices = list.filter(isKoVoice).sort(function (a, b) { return voiceRank(b) - voiceRank(a); });
+
+    els.selVoice.textContent = '';
+    if (!voices.length) {
+      var none = document.createElement('option');
+      none.value = '';
+      none.textContent = '한국어 목소리 찾는 중… (기본 목소리로 재생)';
+      els.selVoice.appendChild(none);
+    } else {
+      voices.forEach(function (v) {
+        var opt = document.createElement('option');
+        opt.value = voiceId(v);
+        // 긴 이름은 «- Korean (Korea)» 꼬리를 떼고, 오프라인 목소리가 아니면 «온라인» 표시
+        var shortName = String(v.name || '').replace(/\s*[-–—]\s*Korean.*$/i, '').trim() || String(v.name || '');
+        var online = (v.localService === false && !/online|natural|neural/i.test(v.name || '')) ? ' · 온라인' : '';
+        opt.textContent = shortName + online;
+        els.selVoice.appendChild(opt);
+      });
+      var found = voices.some(function (v) { return voiceId(v) === settings.voiceURI; });
+      if (found) {
+        els.selVoice.value = settings.voiceURI;           // 저장해 둔 목소리
+      } else {
+        els.selVoice.value = voiceId(voices[0]);          // 가장 자연스러운 한국어 목소리 자동 선택
+        if (!settings.voiceURI) { settings.voiceURI = voiceId(voices[0]); saveSettings(); }
+      }
+    }
+    els.ttsHint.textContent = voices.length ? ('한국어 목소리 ' + voices.length + '개') : '';
+  }
+  function pickVoice() {
+    for (var i = 0; i < voices.length; i++) if (voiceId(voices[i]) === settings.voiceURI) return voices[i];
+    return voices[0] || null;
+  }
+
+  // =====================================================================
+  // 6. 읽어 주기 (한 번에 한 문장씩 차례대로)
+  // =====================================================================
+  var speechChain = Promise.resolve();   // 낭독을 줄 세우는 사슬 — 겹침 방지
+  var activeSpeech = 0;                  // 지금 읽고 있는 문장 수
+
+  function rawSpeak(text) {
+    return new Promise(function (resolve) {
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') { resolve(); return; }
+      var u;
+      try { u = new window.SpeechSynthesisUtterance(text); } catch (e) { resolve(); return; }
+      u.lang = 'ko-KR';
+      var v = pickVoice();
+      if (v) { try { u.voice = v; } catch (e) { /* 목소리 지정 실패는 무시 */ } }
+      var rate = Number(settings.rate) || 1;
+      u.rate = rate;
+      u.volume = Math.max(0, Math.min(1, (Number(settings.volume) || 0) / 100));
+
+      var done = false;
+      var finish = function () {
+        if (done) return;
+        done = true;
+        clearTimeout(watchdog);
+        activeSpeech = Math.max(0, activeSpeech - 1);
+        refreshVoiceState();
+        resolve();
+      };
+      // 끝 신호가 오지 않는 브라우저를 위한 안전장치(글자 수로 어림)
+      var watchdog = setTimeout(finish, Math.max(3000, Math.round(text.length * 280 / rate) + 2500));
+
+      u.onend = finish;
+      u.onerror = finish;
+      activeSpeech++;
+      refreshVoiceState();                 // «안내 중» 표시
+      try { window.speechSynthesis.speak(u); } catch (e) { finish(); }
+    });
+  }
+  // 버튼 클릭(사용자 동작) 안에서 바로 speak 를 호출해야 브라우저 자동재생이 풀림
+  function speakNow(text) {
+    var p = rawSpeak(text);
+    speechChain = p.then(null, function () {});
+    return p;
+  }
+  // 큐에 쌓인 문장은 앞 문장이 끝난 뒤 차례로
+  function speakQueued(text) {
+    var p = speechChain.then(function () { return rawSpeak(text); });
+    speechChain = p.then(null, function () {});
+    return p;
+  }
+
+  // =====================================================================
+  // 7. 상태 표시
+  // =====================================================================
+  var conn = 'init';        // init | ok | reconnecting
+  var voiceOn = false;
+  var queue = [];
+  var queueBusy = false;
+  var history = [];
+  var testNext = 'in';      // 테스트 버튼: in ↔ out 번갈아
+
+  function refreshVoiceState() {
+    var el = els.voiceState;
+    el.classList.remove('state-on', 'state-off', 'state-speak', 'state-warn');
+    if (!voiceOn) {
+      el.textContent = '음성 안내가 꺼져 있습니다 — 버튼을 누르면 시작합니다';
+      el.classList.add('state-off');
+      return;
+    }
+    if (activeSpeech > 0) {
+      el.textContent = '🔊 안내 중';
+      el.classList.add('state-speak');
+      return;
+    }
+    if (conn !== 'ok') {
+      el.textContent = '재연결 중…';
+      el.classList.add('state-warn');
+      return;
+    }
+    el.textContent = '연결됨 · 대기 중';
+    el.classList.add('state-on');
+  }
+
+  function setConn(kind) {
+    conn = kind;
+    els.dotConn.className = 'dot' + (kind === 'ok' ? ' ok' : kind === 'reconnecting' ? ' warn' : '');
+    if (kind === 'ok') {
+      els.stConn.textContent = '연결 정상';
+      els.connBadge.textContent = '연결 정상';
+      els.connBadge.className = 'conn ok';
+    } else if (kind === 'reconnecting') {
+      els.stConn.textContent = '재연결 중…';
+      els.connBadge.textContent = '재연결 중…';
+      els.connBadge.className = 'conn warn';
+    } else {
+      els.stConn.textContent = '연결 중…';
+      els.connBadge.textContent = '연결 중…';
+      els.connBadge.className = 'conn init';
+    }
+    refreshVoiceState();
+  }
+
+  // =====================================================================
+  // 8. 지금 안내 카드 · 최근 호명 내역 (회원 이름은 textContent 로만 넣음 — XSS 방지)
+  // =====================================================================
+  function showNow(item) {
+    els.nowText.textContent = item.text;
+    els.nowText.classList.remove('idle');
+    els.nowBadge.hidden = false;
+    els.nowBadge.textContent = item.kind === 'in' ? '입실' : '퇴실';
+    els.nowBadge.className = 'badge ' + (item.kind === 'in' ? 'in' : 'out');
+    els.nowCard.classList.remove('is-in', 'is-out');
+    els.nowCard.classList.add(item.kind === 'in' ? 'is-in' : 'is-out');
+    els.nowSub.textContent = '오늘 ' + item.count + '번째 태그 · ' + fmtTime(item.ts) + ' 찍힘';
+  }
+
+  function addHistory(item) {
+    history.unshift(item);
+    if (history.length > MAX_HIST) history.length = MAX_HIST;
+    renderHistory();
+  }
+  function renderHistory() {
+    els.histCount.textContent = history.length + '건';
+    els.histEmpty.hidden = history.length > 0;
+    els.histList.textContent = '';
+    history.forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'hist-item ' + (item.kind === 'in' ? 'in' : 'out');
+
+      var t = document.createElement('span');
+      t.className = 'h-time';
+      t.textContent = fmtTime(item.ts);
+
+      var body = document.createElement('div');
+      body.className = 'h-body';
+
+      var line = document.createElement('div');
+      line.className = 'h-line';
+      var nm = document.createElement('strong');
+      nm.className = 'h-name';
+      nm.textContent = item.name;
+      var bd = document.createElement('span');
+      bd.className = 'badge ' + (item.kind === 'in' ? 'in' : 'out');
+      bd.textContent = item.kind === 'in' ? '입실' : '퇴실';
+      line.appendChild(nm);
+      line.appendChild(bd);
+
+      var tx = document.createElement('div');
+      tx.className = 'h-text';
+      tx.textContent = item.text;
+
+      body.appendChild(line);
+      body.appendChild(tx);
+      li.appendChild(t);
+      li.appendChild(body);
+      els.histList.appendChild(li);
+    });
+  }
+
+  // =====================================================================
+  // 9. 공용 장부 읽기 — 이전 요청이 끝난 뒤에 지정 간격만큼 기다렸다가 다음 요청 (겹침 방지)
+  // =====================================================================
+  var pollTimer = null;
+  var polling = false;
+  var pollWanted = false;
+
+  function fetchState() {
+    return new Promise(function (resolve) {
+      var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+        resolve({ ok: false, err: 'timeout' });
+      }, FETCH_TIMEOUT_MS);
+      var url = API_URL + (API_URL.indexOf('?') >= 0 ? '&' : '?') + 'action=state&_=' + Date.now();
+      var opts = { method: 'GET', redirect: 'follow', cache: 'no-store' };
+      if (ctrl) opts.signal = ctrl.signal;
+      fetch(url, opts).then(function (r) {
+        if (!r.ok) throw new Error('http_' + r.status);
+        return r.json();
+      }).then(function (data) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (!data || data.ok !== true) { resolve({ ok: false, err: 'bad_payload' }); return; }
+        resolve({ ok: true, data: data });
+      }).catch(function (e) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ ok: false, err: String((e && e.message) || e) });
+      });
+    });
+  }
+
+  async function pollLoop() {
+    if (polling) return;
+    polling = true;
+    var res;
+    try { res = await fetchState(); } catch (e) { res = { ok: false, err: String(e) }; }
+    polling = false;
+    if (res.ok) handleState(res.data); else handleFail(res.err);
+    var delay = res.ok ? settings.interval * 1000 : RETRY_MS;
+    if (pollWanted) { pollWanted = false; delay = 0; }
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(pollLoop, delay);
+  }
+  function pollSoon() {
+    if (polling) { pollWanted = true; return; }
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(pollLoop, 0);
+  }
+  function reschedulePoll() {
+    if (!polling && pollTimer !== null) {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(pollLoop, settings.interval * 1000);
+    }
+  }
+
+  // =====================================================================
+  // 10. 응답 해석 — 기준선(처음 본 태그는 저장만) · 새 태그만 시각순으로 큐에
+  // =====================================================================
+  var seen = new Set();      // "이름|타임스탬프" — 이미 본 태그
+  var baselineReady = false; // 첫 응답을 기준선으로 삼았는지
+  var lastState = null;      // { now, members:[], names:[], tags:{이름:[ts...]} }
+
+  function normalize(data) {
+    var now = (typeof data.now === 'number' && isFinite(data.now)) ? data.now : Date.now();
+    var members = [];
+    var src = Array.isArray(data.members) ? data.members : [];
+    src.forEach(function (m) {
+      if (m && typeof m.name === 'string' && m.name.trim()) members.push(m.name.trim());
+    });
+    var tagsSrc = (data.tags && typeof data.tags === 'object') ? data.tags : {};
+    var names = members.slice();
+    Object.keys(tagsSrc).forEach(function (nm) { if (names.indexOf(nm) < 0) names.push(nm); });
+    var tags = {};
+    names.forEach(function (nm) {
+      var arr = Array.isArray(tagsSrc[nm]) ? tagsSrc[nm].filter(function (t) {
+        return typeof t === 'number' && isFinite(t) && t > 0;
+      }) : [];
+      arr.sort(function (a, b) { return a - b; });
+      tags[nm] = arr;
+    });
+    return { now: now, members: members, names: names, tags: tags };
+  }
+  function keyOf(name, ts) { return name + '|' + ts; }
+
+  function snapshotAllSeen() {
+    // [음성 안내 켜기]를 누르는 순간 이미 시트에 있는 태그는 전부 «본 것»으로만 저장
+    if (!lastState) return;
+    lastState.names.forEach(function (nm) {
+      lastState.tags[nm].forEach(function (ts) { seen.add(keyOf(nm, ts)); });
+    });
+    els.stBase.textContent = String(seen.size);
+  }
+
+  function handleState(data) {
+    var st = normalize(data);
+    lastState = st;
+
+    // 이미 본 태그를 뺀 «새 태그» 수집
+    var fresh = [];
+    st.names.forEach(function (nm) {
+      st.tags[nm].forEach(function (ts) {
+        var k = keyOf(nm, ts);
+        if (!seen.has(k)) fresh.push({ name: nm, ts: ts, key: k });
+      });
+    });
+
+    if (!baselineReady) {
+      // 최초 기준선: 지금 시트에 있던 태그는 전부 «본 것»으로 저장하고 절대 읽지 않음
+      fresh.forEach(function (f) { seen.add(f.key); });
+      baselineReady = true;
+      els.stBase.textContent = String(seen.size);
+    } else {
+      fresh.sort(function (a, b) { return a.ts - b.ts; });   // 시각 순
+      fresh.forEach(function (f) { seen.add(f.key); });
+      if (voiceOn && fresh.length) {
+        fresh.forEach(function (f) {
+          // 그날(한국시간) 태그 개수: 이 태그까지 포함해 세어 홀수=입실, 짝수=퇴실
+          var count = 0;
+          var dk = dayKey(f.ts);
+          st.tags[f.name].forEach(function (t) { if (t <= f.ts && dayKey(t) === dk) count++; });
+          var kind = (count % 2 === 1) ? 'in' : 'out';
+          queue.push({
+            name: f.name,
+            ts: f.ts,
+            kind: kind,
+            count: count,
+            text: f.name + ' 님, ' + (kind === 'in' ? '어서 오세요' : '안녕히 가세요')
+          });
+        });
+        pumpQueue();
+      }
+    }
+    renderStatus(st);
+    setConn('ok');
+  }
+
+  function renderStatus(st) {
+    var today = dayKey(st.now);
+    var todayCount = 0;
+    st.names.forEach(function (nm) {
+      st.tags[nm].forEach(function (ts) { if (dayKey(ts) === today) todayCount++; });
+    });
+    els.stMembers.textContent = String(st.members.length);
+    els.stToday.textContent = String(todayCount);
+    els.stLast.textContent = fmtTime(Date.now());
+    els.stInterval.textContent = settings.interval + '초';
+  }
+
+  function handleFail() {
+    setConn('reconnecting');   // 5초 뒤 pollLoop 가 자동으로 다시 시도
+  }
+
+  // =====================================================================
+  // 11. 큐 처리 — 1건씩 차례대로 (겹치지 않게)
+  // =====================================================================
+  function pumpQueue() {
+    if (queueBusy || !voiceOn || !queue.length) return;
+    queueBusy = true;
+    (async function () {
+      try {
+        while (voiceOn && queue.length) {
+          var item = queue.shift();
+          showNow(item);
+          addHistory(item);
+          await speakQueued(item.text);
+        }
+      } finally {
+        queueBusy = false;
+        if (voiceOn && queue.length) pumpQueue();
+      }
+    })();
+  }
+
+  // =====================================================================
+  // 12. 화면 꺼짐 방지 (Screen Wake Lock) — 지원 안 하면 조용히 안내만
+  // =====================================================================
+  var wakeSupported = (typeof navigator !== 'undefined' && 'wakeLock' in navigator);
+  var wakeSentinel = null;
+  function showWakeNote(msg) {
+    if (msg) { els.wakeNote.textContent = msg; els.wakeNote.hidden = false; }
+    else { els.wakeNote.hidden = true; els.wakeNote.textContent = ''; }
+  }
+  function requestWakeLock() {
+    if (!wakeSupported) {
+      showWakeNote('이 브라우저는 화면 꺼짐 방지를 지원하지 않습니다 — 노트북 전원 설정에서 «절전 안 함»을 권장합니다.');
+      return;
+    }
+    if (wakeSentinel) return;
+    try {
+      var p = navigator.wakeLock.request('screen');
+      if (p && typeof p.then === 'function') {
+        p.then(function (s) {
+          wakeSentinel = s;
+          showWakeNote('');
+          if (voiceOn && lastState) { /* 유지 */ }
+        }).catch(function () {
+          showWakeNote('화면 꺼짐 방지를 켜지 못했습니다 — 브라우저 창을 켜 두고 «절전 안 함» 설정을 권장합니다.');
+        });
+      }
+    } catch (e) {
+      showWakeNote('화면 꺼짐 방지를 켜지 못했습니다 — 브라우저 창을 켜 두고 «절전 안 함» 설정을 권장합니다.');
+    }
+  }
+  function releaseWakeLock() {
+    if (wakeSentinel) {
+      try { wakeSentinel.release(); } catch (e) {}
+      wakeSentinel = null;
+    }
+  }
+
+  // =====================================================================
+  // 13. 버튼·입력 이벤트
+  // =====================================================================
+  els.btnVoice.addEventListener('click', function () {
+    if (!voiceOn) {
+      voiceOn = true;
+      els.btnVoice.textContent = '⏹ 음성 안내 끄기';
+      els.btnVoice.classList.add('on');
+      els.btnVoice.setAttribute('aria-pressed', 'true');
+      snapshotAllSeen();                 // 켜는 순간 이미 시트에 있던 태그는 안내하지 않음
+      requestWakeLock();
+      // 버튼 클릭 안에서 바로 speak → 브라우저 자동재생 해제 + 짧은 시작 인사
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+      var p = speakNow(GREETING);
+      p.then(function () { if (voiceOn && queue.length) pumpQueue(); });
+    } else {
+      voiceOn = false;
+      queue.length = 0;
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+      releaseWakeLock();
+      els.btnVoice.textContent = '🔊 음성 안내 켜기';
+      els.btnVoice.classList.remove('on');
+      els.btnVoice.setAttribute('aria-pressed', 'false');
+      refreshVoiceState();
+    }
+  });
+
+  els.btnTest.addEventListener('click', function () {
+    var text = testNext === 'in' ? TEST_IN : TEST_OUT;
+    testNext = testNext === 'in' ? 'out' : 'in';
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    speakNow(text);
+  });
+
+  els.selVoice.addEventListener('change', function () {
+    settings.voiceURI = els.selVoice.value || '';
+    saveSettings();
+  });
+  els.selRate.addEventListener('change', function () {
+    var r = parseFloat(els.selRate.value);
+    if (r === 0.9 || r === 1 || r === 1.1) settings.rate = r;
+    saveSettings();
+  });
+  els.rngVol.addEventListener('input', function () {
+    var v = parseInt(els.rngVol.value, 10);
+    if (!isFinite(v)) v = DEFAULTS.volume;
+    settings.volume = Math.max(0, Math.min(100, v));
+    els.volVal.textContent = settings.volume + '%';
+    saveSettings();
+  });
+  els.selInterval.addEventListener('change', function () {
+    var iv = parseInt(els.selInterval.value, 10);
+    if (iv === 2 || iv === 3 || iv === 5) settings.interval = iv;
+    saveSettings();
+    els.stInterval.textContent = settings.interval + '초';
+    reschedulePoll();
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      if (voiceOn) requestWakeLock();
+      pollSoon();
+    }
+  });
+
+  // =====================================================================
+  // 14. 시작
+  // =====================================================================
+  function init() {
+    // 저장된 설정을 컨트롤에 반영
+    els.selRate.value = String(settings.rate);
+    els.rngVol.value = String(settings.volume);
+    els.volVal.textContent = settings.volume + '%';
+    els.selInterval.value = String(settings.interval);
+    els.stInterval.textContent = settings.interval + '초';
+
+    loadVoices();
+    try {
+      if (window.speechSynthesis) {
+        if (typeof window.speechSynthesis.addEventListener === 'function') {
+          window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+        } else {
+          window.speechSynthesis.onvoiceschanged = loadVoices;
+        }
+      }
+    } catch (e) {}
+
+    renderHistory();
+    refreshVoiceState();
+    pollSoon();     // 첫 확인 즉시 → 첫 응답을 기준선으로 저장
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

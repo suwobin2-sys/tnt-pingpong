@@ -16,8 +16,9 @@
    - v3 (2026-12-25): 입실·퇴실 안내 음성 audio/in.mp3 · audio/out.mp3 를 캐시에 추가함
    - v4 (2026-12-26): 회원가입·찾기를 «이름 + 비밀번호 4자리»로 바꾸고 숨은 관리자에 «회원 비밀번호 초기화» 탭을 더함
    - v5 (2026-12-27): 회원 이름 음성 안내, 버튼 문구·위치 통일, ?reg=1/출석현황 안내, 시계 오차 취소 수정
+   - v6 (2026-12-27): speaker.html 등 별도 페이지는 SW가 가로채지 않도록 내비게이션 경로 제한
    ========================================================================= */
-var CACHE_VERSION = 'tnt-pingpong-v5';
+var CACHE_VERSION = 'tnt-pingpong-v6';
 
 // 캐시에 미리 넣어 둘 핵심 파일 (모두 이 폴더 기준 상대경로)
 var CORE_FILES = [
@@ -68,6 +69,14 @@ self.addEventListener('fetch', function (event) {
   var scopePath;
   try { scopePath = new URL(self.registration.scope).pathname; } catch (e) { scopePath = null; }
   if (scopePath && url.pathname.indexOf(scopePath) !== 0) return;
+
+  // v6 (2026-12-27): 페이지 이동(내비게이션)은 앱 첫 화면(scope 루트·index.html)일 때만 다룸.
+  // 그 밖의 HTML 페이지(speaker.html 등)는 손대지 않고 그대로 네트워크로 통과시킴 —
+  // 전에는 모든 이동에 index.html 캐시를 돌려주고 그 자리에 상대 응답을 덮어써 캐시가 오염됐음.
+  if (req.mode === 'navigate') {
+    var isIndexNav = !!scopePath && (url.pathname === scopePath || url.pathname === scopePath + 'index.html');
+    if (!isIndexNav) return;
+  }
 
   event.respondWith(cacheFirst(req));
 });
