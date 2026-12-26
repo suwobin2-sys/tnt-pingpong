@@ -194,6 +194,14 @@ input { font: inherit; letter-spacing: inherit; }
 }
 .findhint { margin: 8px 2px 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
 .findhint b { color: var(--ink); }
+/* 2026-12-26: 이름 + 비밀번호 4자리 — 입력칸 아래 작은 안내 · 4자리 칸(가운데·자간) · 찾기 카드의 두 번째 라벨 */
+.fieldhint { margin: 6px 3px 0; font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.4; }
+.input-pin { text-align: center; letter-spacing: .32em; padding-left: .32em; font-size: 22px; }
+.input-pin::placeholder { letter-spacing: 0; padding-left: 0; font-size: 17.5px; }
+.findcard .find-label2 { margin-top: 10px; }
+#find-panel .input { font-size: 17.5px; }
+#find-panel .findrow .input { text-align: center; font-size: 22px; letter-spacing: .32em; padding-left: .32em; }
+#find-panel .findrow .input::placeholder { letter-spacing: 0; padding-left: 0; font-size: 17.5px; }
 
 /* =========================================================================
    화면 2 : 태그 화면 (#tag)
@@ -456,6 +464,37 @@ input { font: inherit; letter-spacing: inherit; }
 .admin-del:disabled { opacity: .45; }
 .admin-note { margin: 10px 2px 0; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.4; }
 .admin-done { margin-top: 12px; width: 100%; height: 46px; border-radius: 12px; background: #FFF3E2; border: 1.5px solid var(--line); color: var(--ink); font-size: 15px; font-weight: 800; }
+
+/* ---------- 숨은 관리자 시트 — 탭 2개 · 회원 목록 · 초기화 확인 창 (2026-12-26) ---------- */
+.admin-sheet { position: relative; }   /* 초기화 확인 창을 시트 위에 겹치기 위해 */
+.admin-tabs { display: flex; gap: 4px; margin-top: 12px; padding: 4px; background: #FFF3E2; border: 1.5px solid var(--line); border-radius: 13px; }
+.admin-tab {
+  flex: 1; min-width: 0; height: 38px; border-radius: 9px; font-size: 13.5px; font-weight: 800; color: var(--muted);
+  white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
+}
+.admin-tab.sel { background: #FFFFFF; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 2px 7px rgba(20,50,59,.12); }
+.admin-members { max-height: 42vh; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 1px 2px 1px 0; }
+.admin-members .m-item { align-items: center; }
+.admin-members .m-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.admin-members .m-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.admin-members .m-name { font-size: 16px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-members .m-badge { flex: none; display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 1.2; letter-spacing: 0; }
+.admin-members .m-badge.set { background: #DDF3EE; color: var(--teal-text); }
+.admin-members .m-badge.reset { background: #FFF1D6; color: #8A5A00; border: 1px solid #F0C97A; }
+.admin-members .m-sub { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.admin-reset { min-width: 58px; }
+.admin-confirm { position: absolute; inset: 0; z-index: 5; background: rgba(20,50,59,.45); border-radius: 20px 20px 0 0; display: flex; align-items: center; justify-content: center; padding: 18px; }
+@media (min-width: 420px) { .admin-confirm { border-radius: 20px; } }
+.admin-confirm-card { width: 100%; background: #FFFFFF; border-radius: 16px; padding: 18px 16px 14px; box-shadow: 0 14px 34px rgba(20,50,59,.28); }
+.admin-confirm-title { font-size: 18px; font-weight: 900; color: var(--ink); letter-spacing: -0.02em; }
+.admin-confirm-text { margin: 8px 0 0; font-size: 13.5px; font-weight: 600; color: var(--muted); line-height: 1.5; word-break: keep-all; }
+.admin-confirm-text b { color: var(--ink); font-weight: 800; }
+.admin-confirm-row { display: flex; gap: 8px; margin-top: 16px; }
+.admin-cf-btn { flex: 1; height: 46px; border-radius: 12px; font-size: 15px; font-weight: 800; }
+.admin-cf-btn.cancel { background: #FFF3E2; border: 1.5px solid var(--line); color: var(--ink); }
+.admin-cf-btn.ok { background: linear-gradient(180deg, #CC470C 0%, #B93E0B 100%); color: #FFFFFF; box-shadow: 0 4px 0 #8E2F08; }
+.admin-cf-btn:disabled { opacity: .5; box-shadow: none; }
+.admin-cf-btn:active { transform: translateY(1px); }
 
 /* ---------- 알림 토스트 ---------- */
 .toast {

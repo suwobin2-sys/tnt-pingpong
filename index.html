@@ -61,7 +61,8 @@
       </div>
 
       <h1>처음 오셨나요?</h1>
-      <p class="lead">이름과 전화번호만 넣으면 바로 시작됩니다<br><span class="em">(비밀번호 없음)</span></p>
+      <!-- 2026-12-26: 전화번호 입력 삭제 → 이름 + 비밀번호 4자리 숫자 -->
+      <p class="lead">이름과 <span class="em">비밀번호 4자리</span>만 넣으면<br>바로 시작됩니다</p>
 
       <form id="start-form" novalidate>
         <div class="fieldcard">
@@ -70,8 +71,9 @@
             <input class="input" id="in-name" name="name" type="text" placeholder="예) 홍길동" maxlength="20" autocomplete="name" enterkeyhint="next">
           </div>
           <div class="field">
-            <label for="in-phone">전화번호</label>
-            <input class="input" id="in-phone" name="phone" type="tel" inputmode="tel" placeholder="예) 010-1234-5678" maxlength="15" autocomplete="tel" enterkeyhint="done">
+            <label for="in-pin">비밀번호 4자리 숫자</label>
+            <input class="input input-pin" id="in-pin" name="pin4" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="숫자 4자리" maxlength="4" autocomplete="off" enterkeyhint="done">
+            <p class="fieldhint">휴대폰을 바꾸거나 다시 설치했을 때, 이름과 함께 넣는 4자리예요.</p>
           </div>
           <p class="form-msg" id="start-msg" role="alert" hidden></p>
         </div>
@@ -80,14 +82,17 @@
 
       <div class="linkline">이미 등록하셨나요? <button type="button" class="link" id="btn-find" aria-expanded="false" aria-controls="find-panel">내 이름 찾기</button></div>
 
+      <!-- 기존 회원 찾기(기기 변경·재설치 복구): 이름 + 비밀번호 4자리 -->
       <div class="findcard" id="find-panel" hidden>
-        <label for="in-last4">전화번호 뒷4자리</label>
+        <label for="in-find-name">이름</label>
+        <input class="input" id="in-find-name" type="text" placeholder="예) 홍길동" maxlength="20" autocomplete="off" enterkeyhint="next">
+        <label class="find-label2" for="in-find-pin">비밀번호 4자리</label>
         <div class="findrow">
-          <input class="input" id="in-last4" type="text" inputmode="numeric" maxlength="4" placeholder="예) 5678" autocomplete="off" enterkeyhint="done">
+          <input class="input" id="in-find-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="숫자 4자리" autocomplete="off" enterkeyhint="done">
           <button type="button" class="findbtn" id="btn-find-go">찾기</button>
         </div>
         <p class="form-msg" id="find-msg" role="alert" hidden></p>
-        <p class="findhint" id="find-hint">데모 안내: 회원 <b>홍길동</b> 님의 전화번호 뒷4자리는 <b>5678</b>입니다.</p>
+        <p class="findhint" id="find-hint">데모 안내: 회원 <b>홍길동</b> 님의 비밀번호는 <b>5678</b>입니다.</p>
       </div>
 
       <p class="foot">한 번 등록하면, 다음부터는 <b>이 휴대폰이 기억합니다.</b></p>
@@ -315,13 +320,14 @@
     </div>
   </div>
 
-  <!-- ================= 숨은 공지 관리 시트 (사장님 전용) =================
+  <!-- ================= 숨은 관리자 시트 (사장님 전용) =================
        여는 문: 화면 머리글 오른쪽 칩(.hright .chip)을 1.5초 안에 3번 연속 탭
+       관리자 4자리 비밀번호 → 탭 2개: «공지 관리» · «회원 비밀번호 초기화» (2026-12-26)
        일반 회원 화면에는 버튼·글자·아이콘을 따로 두지 않음 -->
   <div class="sheet-backdrop" id="admin-backdrop" hidden>
     <div class="sheet admin-sheet" role="dialog" aria-modal="true" aria-labelledby="admin-title">
       <div class="sheet-head">
-        <span id="admin-title">공지 관리</span>
+        <span id="admin-title">관리자</span>
         <button type="button" class="sheet-close" id="admin-close" aria-label="닫기">✕</button>
       </div>
 
@@ -333,15 +339,43 @@
         <button type="button" class="sheet-ok" id="admin-ok" disabled>확인</button>
       </div>
 
-      <!-- 2) 관리 화면: 현재 공지 목록 + 새 공지 -->
+      <!-- 2) 관리 화면: 탭 2개 (공지 관리 · 회원 비밀번호 초기화) -->
       <div id="admin-manage" hidden>
-        <div class="admin-sec"><span>현재 공지</span><span class="admin-max">최신순 · 최대 3줄</span></div>
-        <ul class="admin-list" id="admin-list"></ul>
-        <div class="admin-sec"><span>새 공지</span><span class="admin-count" id="admin-count">0/30</span></div>
-        <input class="input" id="admin-new" type="text" maxlength="30" autocomplete="off" placeholder="예) 내일은 저녁 7시에 엽니다" enterkeyhint="done">
-        <button type="button" class="sheet-ok" id="admin-add" disabled>등록</button>
-        <p class="admin-note">4번째를 올리면 가장 오래된 줄이 자동으로 지워집니다</p>
+        <div class="admin-tabs" role="tablist" aria-label="관리 메뉴">
+          <button type="button" class="admin-tab sel" id="tab-notice" role="tab" aria-selected="true" aria-controls="admin-pane-notice">공지 관리</button>
+          <button type="button" class="admin-tab" id="tab-members" role="tab" aria-selected="false" aria-controls="admin-pane-members">회원 비밀번호 초기화</button>
+        </div>
+
+        <!-- 2-1) 공지 관리: 현재 공지 목록 + 새 공지 -->
+        <div id="admin-pane-notice" role="tabpanel" aria-labelledby="tab-notice">
+          <div class="admin-sec"><span>현재 공지</span><span class="admin-max">최신순 · 최대 3줄</span></div>
+          <ul class="admin-list" id="admin-list"></ul>
+          <div class="admin-sec"><span>새 공지</span><span class="admin-count" id="admin-count">0/30</span></div>
+          <input class="input" id="admin-new" type="text" maxlength="30" autocomplete="off" placeholder="예) 내일은 저녁 7시에 엽니다" enterkeyhint="done">
+          <button type="button" class="sheet-ok" id="admin-add" disabled>등록</button>
+          <p class="admin-note">4번째를 올리면 가장 오래된 줄이 자동으로 지워집니다</p>
+        </div>
+
+        <!-- 2-2) 회원 비밀번호 초기화: 회원 목록(상태 · 등록일) + [초기화] -->
+        <div id="admin-pane-members" role="tabpanel" aria-labelledby="tab-members" hidden>
+          <div class="admin-sec"><span>회원 목록</span><span class="admin-max" id="admin-mcount">불러오는 중…</span></div>
+          <ul class="admin-list admin-members" id="admin-member-list"></ul>
+          <p class="admin-note">비밀번호를 초기화하면 그 회원은 다음에 «이름 + 새 4자리»로 비밀번호를 다시 설정합니다.</p>
+        </div>
+
         <button type="button" class="admin-done" id="admin-done">닫기</button>
+      </div>
+
+      <!-- 3) 초기화 확인 창 (관리 화면 위에 겹쳐 뜸) -->
+      <div class="admin-confirm" id="admin-confirm" hidden>
+        <div class="admin-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-text">
+          <div class="admin-confirm-title" id="admin-confirm-title">비밀번호를 초기화할까요?</div>
+          <p class="admin-confirm-text" id="admin-confirm-text"></p>
+          <div class="admin-confirm-row">
+            <button type="button" class="admin-cf-btn cancel" id="admin-confirm-cancel">취소</button>
+            <button type="button" class="admin-cf-btn ok" id="admin-confirm-ok">초기화</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -2,7 +2,7 @@
    TNT 탁구장 출석 앱 — app.js
    - 해시 라우팅: #start(처음 시작) · #tag(태그 화면) · #status(지금 현황) · #rank(이용 순위)
    - 브라우저 저장(localStorage)만 사용 — 서버 없음
-       TNT_ME     : 내 이름·전화번호 (다음부터 이 휴대폰이 기억)
+       TNT_ME     : 내 이름·회원 key (다음부터 이 휴대폰이 기억 · 비밀번호 4자리는 저장하지 않음)
        TNT_TAGS   : 회원별 태그 시각 배열  { "<key>": { name, tags: [ts, ...] } }
        TNT_NOTICE : 공지 전광판 최근 공지 3줄 (4번째가 오면 가장 오래된 줄 자동 삭제)
    - 출석 규칙 (2026-12-24 확정):
@@ -18,9 +18,15 @@
        «방금 한 것 취소» 작은 버튼(3분 안)으로 잘못 찍은 태그를 되돌림.
    - 중복 막기 (#108746): 같은 사람이 3분 안에 다시 찍으면 «방금 한 태그»로 보고 무시
        (QR·NFC 둘 다 찍어도 한 번만 기록).
-   - 숨은 공지 관리(2026-12-24): 화면 머리글 오른쪽 칩(.hright .chip)을 1.5초 안에 3번 연속 탭 → 공지 관리 시트.
+   - 숨은 관리자(2026-12-24): 화면 머리글 오른쪽 칩(.hright .chip)을 1.5초 안에 3번 연속 탭 → 관리자 시트.
        관리자 4자리 비밀번호(admin_check)로 잠금을 열고, 공지 추가(notice_add)·삭제(notice_del)는 공용 «공지» 시트에 저장.
        비번은 인증한 동안에만 메모리에 두고 시트를 닫으면 지움. 일반 회원 화면에는 아무 표시도 두지 않음.
+   - 이름 + 비밀번호 4자리(2026-12-26): 회원가입(register)과 기존 회원 찾기(login)가 «이름 + 비밀번호 4자리 숫자» (전화번호 입력 삭제).
+       · 비밀번호는 화면에 평문으로 보이지 않게(type=password) 입력만 받고, 서버에는 해시로만 저장 — 앱은 비번을 어디에도 저장하지 않음
+       · 이름이 이미 있고 비밀번호가 비어 있던 회원(예전 회원·관리자가 초기화한 회원)은 «이름 + 새 4자리»로 다시 설정(register 응답 reset:true)
+       · 같은 이름 + 같은 4자리가 이미 있으면 pin_dup → «이미 같은 이름·비밀번호가 있어요. 다른 4자리 숫자를 넣어 주세요»
+   - 숨은 관리자 탭(2026-12-26): 잠금을 열면 «공지 관리» / «회원 비밀번호 초기화» 두 탭.
+       회원 목록(admin_members: 이름·설정됨/초기화 대기·등록일)에서 [초기화] → 확인 창 → admin_reset_pin (그 회원의 비번 해시 비우기)
    - 공용 장부(2026-12-24): 앱이 켜질 때 Apps Script 웹앱(action=state)에서 회원·태그를 받아 씁니다.
        · 서버가 되면: 회원·태그·현황·순위·상세를 모두 서버 값으로 계산 (등록=register · 태그=tag · 취소=undo)
        · 서버가 안 되면(또는 주소에 ?demo=1): data.js의 «데모» 데이터로 돌아가고 화면 오른쪽 위에 «데모» 표시
@@ -89,7 +95,7 @@
   }
 
   // ---------------------------------------------------------------- 회원 색인 (데모 / 서버)
-  //  key: 데모는 'demo:<전화번호 숫자>' · 서버는 'srv:<뒷4자리>'
+  //  key: 데모는 'demo:<이름>' · 서버는 'srv:<이름>'  (2026-12-26: 이름은 회원마다 하나 · 비밀번호 4자리로 본인 확인)
   var MEMBERS = [];
   var BY_NAME = {};
   var NAME_BY_KEY = {};
@@ -97,19 +103,20 @@
     var m = BY_NAME[name];
     return m ? m.key : 'demo:unknown:' + name;
   }
+  // 데모 회원의 비밀번호 4자리 (데모는 ?demo=1 확인용일 뿐 실제 회원 정보가 아님) — MEMBERS[i].pin
   function rebuildForDemo() {
-    MEMBERS = DEMO_MEMBERS.map(function (m) { return { name: m.name, phone: m.phone, key: 'demo:' + digits(m.phone) }; });
+    MEMBERS = DEMO_MEMBERS.map(function (m) { return { name: m.name, pin: String(m.pin), key: 'demo:' + m.name }; });
     BY_NAME = {}; NAME_BY_KEY = {};
     MEMBERS.forEach(function (m) { BY_NAME[m.name] = m; NAME_BY_KEY[m.key] = m.name; });
   }
   function rebuildForServer() {
     var list = SERVER.members.map(function (m) {
-      return { name: m.name, phone: m.phone4, phone4: m.phone4, key: 'srv:' + m.phone4 };
+      return { name: m.name, registeredAt: m.registeredAt || 0, key: 'srv:' + m.name };
     });
     var known = {};
     list.forEach(function (m) { known[m.name] = true; });
     Object.keys(SERVER.tags).forEach(function (nm) {
-      if (!known[nm]) list.push({ name: nm, phone: '', phone4: '', key: 'srv:unknown:' + nm });
+      if (!known[nm]) list.push({ name: nm, registeredAt: 0, key: 'srv:unknown:' + nm });
     });
     MEMBERS = list;
     BY_NAME = {}; NAME_BY_KEY = {};
@@ -139,7 +146,7 @@
     try {
       var o = JSON.parse(raw);
       if (o && typeof o.name === 'string' && o.name.trim() && typeof o.key === 'string' && o.key) {
-        return { name: o.name.trim().slice(0, 20), phone: String(o.phone || ''), key: o.key, isNew: !!o.isNew };
+        return { name: o.name.trim().slice(0, 20), key: o.key, isNew: !!o.isNew };
       }
     } catch (e) {}
     return null;
@@ -188,7 +195,7 @@
   function applyServerState(data) {
     SERVER.now = data.now || Date.now();
     SERVER.members = (data.members || []).map(function (m) {
-      return { name: String(m.name || ''), phone4: String(m.phone4 || ''), registeredAt: m.registeredAt || 0 };
+      return { name: String(m.name || ''), registeredAt: m.registeredAt || 0 };
     });
     SERVER.tags = {};
     var src = data.tags || {};
@@ -230,7 +237,6 @@
     if (m) {
       me.key = m.key;
       me.isNew = false;
-      if (m.phone4) me.phone = m.phone4;
       saveMe();
     } else {
       me = null;
@@ -256,8 +262,8 @@
     var hint = $('#find-hint');
     if (hint) {
       hint.innerHTML = demo
-        ? '데모 안내: 회원 <b>홍길동</b> 님의 전화번호 뒷4자리는 <b>5678</b>입니다.'
-        : '등록하신 전화번호 <b>뒷4자리</b>를 넣으면 등록된 이름을 찾아요.';
+        ? '데모 안내: 회원 <b>홍길동</b> 님의 비밀번호는 <b>5678</b>입니다.'
+        : '등록할 때 정한 <b>이름</b>과 <b>비밀번호 4자리</b>를 넣으면 다시 들어올 수 있어요.';
     }
   }
 
@@ -428,13 +434,13 @@
   function allMembers() {
     if (SERVER.mode === 'server') {
       return MEMBERS.map(function (m) {
-        return { name: m.name, phone: m.phone4, isMe: !!(me && me.name === m.name) };
+        return { name: m.name, isMe: !!(me && me.name === m.name) };
       });
     }
     var arr = MEMBERS.map(function (m) {
-      return { name: m.name, phone: m.phone, isMe: !!(me && me.key === demoKeyOf(m.name)) };
+      return { name: m.name, isMe: !!(me && me.key === demoKeyOf(m.name)) };
     });
-    if (me && me.isNew) arr.push({ name: me.name, phone: me.phone, isMe: true });
+    if (me && me.isNew) arr.push({ name: me.name, isMe: true });
     return arr;
   }
 
@@ -724,32 +730,42 @@
     msg.hidden = false;
     if (el) el.focus();
   }
+  // ---------------------------------------------------------------- 이름 + 비밀번호 4자리 (2026-12-26)
+  //  화면에서 받는 비밀번호는 «숫자 4자리»뿐 — 전화번호는 더 이상 받지 않음.
+  //  비밀번호 값은 localStorage·서버 응답 어디에도 저장하지 않고, 서버에는 해시로만 들어감.
+  var MSG_PIN_DUP = '이미 같은 이름·비밀번호가 있어요. 다른 4자리 숫자를 넣어 주세요.';
+  var MSG_NAME_TAKEN = '이미 등록된 이름이에요. 내 이름 찾기로 들어오거나, 비밀번호를 잊으셨으면 사장님께 초기화를 요청해 주세요.';
+  var MSG_PIN_BAD = '비밀번호는 숫자 4자리로 넣어 주세요.';
+  var MSG_FIND_NONE = '그 이름으로 등록된 회원이 없어요. 처음이면 위에서 이름과 비밀번호 4자리로 시작해 주세요.';
+  var MSG_FIND_RESET = '비밀번호가 초기화된 상태예요. 위에서 이름과 새 4자리 숫자로 다시 설정해 주세요.';
+  var MSG_FIND_WRONG = '이름과 비밀번호가 맞지 않아요.';
+
   function onStartSubmit(e) {
     e.preventDefault();
-    var nameEl = $('#in-name'), phoneEl = $('#in-phone');
-    var name = nameEl.value.replace(/\s+/g, ' ').trim();
-    var phoneRaw = phoneEl.value.trim();
-    var phoneDigits = digits(phoneRaw);
+    var nameEl = $('#in-name'), pinEl = $('#in-pin');
+    var name = nameEl.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+    var pin = digits(pinEl.value).slice(0, 4);
 
-    if (!name && !phoneRaw) return startFail('이름과 전화번호를 모두 넣어 주세요.', nameEl);
+    if (!name && !pin) return startFail('이름과 비밀번호 4자리를 모두 넣어 주세요.', nameEl);
     if (!name) return startFail('이름을 넣어 주세요.', nameEl);
-    if (!phoneRaw) return startFail('전화번호를 넣어 주세요.', phoneEl);
-    if (phoneDigits.length < 10 || phoneDigits.length > 11) {
-      return startFail('전화번호를 정확히 넣어 주세요. (예: 010-1234-5678)', phoneEl);
-    }
+    if (!pin) return startFail('비밀번호 4자리 숫자를 넣어 주세요.', pinEl);
+    if (pin.length !== 4) return startFail(MSG_PIN_BAD, pinEl);
     $('#start-msg').hidden = true;
-    var cleanName = name.slice(0, 20);
 
     if (SERVER.mode === 'server') {
       var btn = $('#btn-start');
       btn.disabled = true;
-      apiGet('register', { name: cleanName, phone: phoneRaw }).then(function (res) {
+      apiGet('register', { name: name, pin4: pin }).then(function (res) {
         btn.disabled = false;
         if (!res || !res.ok) {
-          startFail(res && res.error === 'phone_invalid' ? '전화번호를 정확히 넣어 주세요. (예: 010-1234-5678)' : '지금 등록하지 못했어요. 잠시 뒤 다시 눌러 주세요.', res && res.error === 'phone_invalid' ? phoneEl : nameEl);
-          return;
+          var err = res && res.error;
+          if (err === 'pin_dup') return startFail(MSG_PIN_DUP, pinEl);
+          if (err === 'name_taken') return startFail(MSG_NAME_TAKEN, nameEl);
+          if (err === 'pin_invalid') return startFail(MSG_PIN_BAD, pinEl);
+          if (err === 'name_required') return startFail('이름을 넣어 주세요.', nameEl);
+          return startFail('지금 등록하지 못했어요. 잠시 뒤 다시 눌러 주세요.', nameEl);
         }
-        finishRegister(res.name || cleanName, phoneRaw, res.exists, res.phone4);
+        finishRegister(res.name || name, res.exists, res.reset);
       }, function () {
         btn.disabled = false;
         startFail('서버에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.', nameEl);
@@ -757,24 +773,34 @@
       return;
     }
 
-    me = { name: cleanName, phone: phoneRaw, key: 'me:' + phoneDigits, isNew: true };
+    // 데모 모드: 이 브라우저의 데모 회원 목록에서 같은 이름을 찾아 비밀번호를 견줌
+    var same = null;
+    for (var i = 0; i < MEMBERS.length; i++) {
+      if (MEMBERS[i].name === name) { same = MEMBERS[i]; break; }
+    }
+    if (same) {
+      if (same.pin === pin) return startFail(MSG_PIN_DUP, pinEl);
+      return startFail(MSG_NAME_TAKEN, nameEl);
+    }
+    me = { name: name, key: 'me:' + name, isNew: true };
     saveMe();
-    showToast(cleanName + ' 님, 반가워요! 이 휴대폰이 기억하도록 저장했어요.');
+    showToast(name + ' 님, 반가워요! 이 휴대폰이 기억하도록 저장했어요.');
     go('tag');
     if (pendingTap) { pendingTap = false; processTap(); }   // 태그 주소로 와서 등록한 경우: 그 자리에서 도착 기록
   }
-  // 서버 등록 응답 뒤: 회원 목록에 새 회원을 넣고 내 이름을 저장한 뒤 태그 화면으로
-  function finishRegister(name, phoneRaw, exists, phone4) {
+  // 서버 등록 응답 뒤: 새 회원이면 목록에 넣고, 내 이름을 저장한 뒤 태그 화면으로
+  //   reset=true — 전에 있던 회원(비밀번호가 없던 예전 회원 · 관리자가 초기화한 회원)이 «이름 + 새 4자리»로 비밀번호를 새로 설정한 경우
+  function finishRegister(name, exists, reset) {
     if (!BY_NAME[name]) {
-      SERVER.members.push({ name: name, phone4: phone4 || '', registeredAt: Date.now() });
+      SERVER.members.push({ name: name, registeredAt: Date.now() });
       if (!SERVER.tags[name]) SERVER.tags[name] = [];
       rebuildForServer();
     }
     var m = BY_NAME[name];
-    me = { name: name, phone: phone4 || phoneRaw, key: m ? m.key : ('srv:' + (phone4 || '')), isNew: !exists };
+    me = { name: name, key: m ? m.key : ('srv:' + name), isNew: !exists };
     saveMe();
     updateModeBadge();
-    showToast(name + ' 님, 반가워요! 공용 장부에 등록했어요.');
+    showToast(reset ? (name + ' 님, 비밀번호를 새로 설정했어요. 반가워요!') : (name + ' 님, 반가워요! 공용 장부에 등록했어요.'));
     go('tag');
     if (pendingTap) { pendingTap = false; processTap(); }
   }
@@ -784,50 +810,66 @@
     panel.hidden = !willShow;
     btn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
     if (willShow) {
-      $('#in-last4').value = '';
+      $('#in-find-name').value = '';
+      $('#in-find-pin').value = '';
       $('#find-msg').hidden = true;
-      $('#in-last4').focus();
+      $('#in-find-name').focus();
     }
   }
   function onFindGo() {
     var msg = $('#find-msg');
-    var last4 = digits($('#in-last4').value);
-    if (last4.length !== 4) {
-      msg.textContent = '전화번호 뒷4자리 4자리를 넣어 주세요.';
+    var nameEl = $('#in-find-name'), pinEl = $('#in-find-pin');
+    var name = nameEl.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+    var pin = digits(pinEl.value).slice(0, 4);
+    function findFail(text, el) {
+      msg.textContent = text;
       msg.hidden = false;
-      $('#in-last4').focus();
-      return;
+      if (el && el.focus) { try { el.focus(); } catch (e) {} }
     }
+    if (!name) return findFail('이름을 넣어 주세요.', nameEl);
+    if (pin.length !== 4) return findFail('비밀번호 4자리 숫자를 넣어 주세요.', pinEl);
+    msg.hidden = true;
+
     if (SERVER.mode === 'server') {
-      var hitS = null;
-      for (var j = 0; j < SERVER.members.length; j++) {
-        if (String(SERVER.members[j].phone4) === last4) { hitS = SERVER.members[j]; break; }
-      }
-      if (!hitS) {
-        msg.textContent = '그 번호로 등록된 회원이 없어요. 처음이시면 위에서 이름과 전화번호로 시작해 주세요.';
-        msg.hidden = false;
-        return;
-      }
-      var mS = BY_NAME[hitS.name];
-      me = { name: hitS.name, phone: hitS.phone4, key: mS ? mS.key : ('srv:' + hitS.phone4), isNew: false };
-      saveMe();
-      showToast('등록된 이름을 찾았어요: ' + hitS.name + ' 님');
-      go('tag');
-      if (pendingTap) { pendingTap = false; processTap(); }
+      var goBtn = $('#btn-find-go');
+      goBtn.disabled = true;
+      apiGet('login', { name: name, pin4: pin }).then(function (res) {
+        goBtn.disabled = false;
+        if (!res || !res.ok) {
+          var err = res && res.error;
+          if (err === 'no_member') return findFail(MSG_FIND_NONE, nameEl);
+          if (err === 'reset_required') return findFail(MSG_FIND_RESET, pinEl);
+          if (err === 'pin_wrong') return findFail(MSG_FIND_WRONG, pinEl);
+          if (err === 'pin_invalid') return findFail('비밀번호 4자리 숫자를 넣어 주세요.', pinEl);
+          if (err === 'too_many_tries') return findFail('여러 번 잘못 넣어 잠시 쉬어야 해요. 잠시 뒤 다시 해 주세요.', pinEl);
+          return findFail('지금 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.', pinEl);
+        }
+        loginAsMember(res.name || name);
+      }, function () {
+        goBtn.disabled = false;
+        findFail('서버에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.', pinEl);
+      });
       return;
     }
+
     var hit = null;
     for (var i = 0; i < MEMBERS.length; i++) {
-      if (digits(MEMBERS[i].phone).slice(-4) === last4) { hit = MEMBERS[i]; break; }
+      if (MEMBERS[i].name === name) { hit = MEMBERS[i]; break; }
     }
-    if (!hit) {
-      msg.textContent = '그 번호로 등록된 회원이 없어요. 처음이시면 위에서 이름과 전화번호로 시작해 주세요.';
-      msg.hidden = false;
-      return;
+    if (!hit) return findFail(MSG_FIND_NONE, nameEl);
+    if (hit.pin !== pin) return findFail(MSG_FIND_WRONG, pinEl);
+    loginAsMember(hit.name);
+  }
+  // 찾기 성공: 이 휴대폰이 기억하도록 내 이름을 저장하고 태그 화면으로 (비밀번호는 저장하지 않음)
+  function loginAsMember(name) {
+    if (SERVER.mode === 'server' && !BY_NAME[name]) {
+      SERVER.members.push({ name: name, registeredAt: 0 });
+      rebuildForServer();
     }
-    me = { name: hit.name, phone: hit.phone, key: demoKeyOf(hit.name), isNew: false };
+    var m = BY_NAME[name];
+    me = { name: name, key: m ? m.key : (SERVER.mode === 'server' ? ('srv:' + name) : demoKeyOf(name)), isNew: false };
     saveMe();
-    showToast('등록된 이름을 찾았어요: ' + hit.name + ' 님');
+    showToast('비밀번호가 맞아요. ' + name + ' 님, 반가워요!');
     go('tag');
     if (pendingTap) { pendingTap = false; processTap(); }
   }
@@ -1187,13 +1229,17 @@
     return notices.slice();
   }
 
-  // ---------------------------------------------------------------- 숨은 공지 관리 시트 (관리자 4자리 비밀번호)
+  // ---------------------------------------------------------------- 숨은 관리자 시트 (관리자 4자리 비밀번호)
   //  여는 문: 화면 머리글 오른쪽 칩(.hright .chip)을 1.5초 안에 3번 연속 탭
   //  · 비번은 인증을 통과한 동안에만 메모리에 두고, 시트를 닫으면 지움 (다음번에 다시 입력)
+  //  · 잠금을 열면 탭 2개(2026-12-26): «공지 관리» / «회원 비밀번호 초기화»
   var adminPin = null;
   var adminBusy = false;
   var adminOpener = null;
   var chipTaps = [];
+  var adminTab = 'notice';        // 'notice' | 'members'
+  var adminMembers = null;        // null = 아직 안 받음 · [{name, status:'set'|'reset', registeredAt, resetAt}]
+  var adminConfirmName = null;    // 초기화 확인 창을 띄운 회원 이름
 
   function onHiddenChipTap() {
     var now = Date.now();
@@ -1206,24 +1252,31 @@
   }
 
   function openAdmin() {
-    if (SERVER.mode !== 'server') { showToast('공용 장부에 연결되지 않아 공지 관리를 열 수 없어요'); return; }
+    if (SERVER.mode !== 'server') { showToast('공용 장부에 연결되지 않아 관리자 메뉴를 열 수 없어요'); return; }
     adminPin = null;
     adminBusy = false;
     adminOpener = document.activeElement;
+    adminTab = 'notice';
+    adminMembers = null;
+    adminConfirmName = null;
+    $('#admin-confirm').hidden = true;
     $('#admin-pin').value = '';
     $('#admin-msg').hidden = true;
     $('#admin-ok').disabled = true;
     $('#admin-ok').textContent = '확인';
     $('#admin-lock').hidden = false;
     $('#admin-manage').hidden = true;
+    applyAdminTab();
     $('#admin-backdrop').hidden = false;
     setTimeout(function () { try { $('#admin-pin').focus(); } catch (e) {} }, 30);
   }
 
   function closeAdmin() {
     if ($('#admin-backdrop').hidden) return;
+    if (!$('#admin-confirm').hidden) closeAdminConfirm();
     adminPin = null;                    // 비번을 메모리에서 지움
     adminBusy = false;
+    adminMembers = null;                // 회원 목록도 메모리에서 지움
     $('#admin-pin').value = '';
     $('#admin-new').value = '';
     $('#admin-msg').hidden = true;
@@ -1244,6 +1297,8 @@
   function adminLockAgain(msgText) {
     adminPin = null;
     adminBusy = false;
+    adminMembers = null;
+    if (!$('#admin-confirm').hidden) closeAdminConfirm();
     $('#admin-pin').value = '';
     $('#admin-ok').disabled = true;
     $('#admin-ok').textContent = '확인';
@@ -1269,8 +1324,11 @@
         $('#admin-pin').value = '';
         $('#admin-lock').hidden = true;
         $('#admin-manage').hidden = false;
+        adminTab = 'notice';
+        applyAdminTab();
         renderAdminList();
         updateAdminCount();
+        loadAdminMembers();             // 회원 목록은 뒤에서 미리 받아 둠 (탭을 누르면 바로 보임)
         setTimeout(function () { try { $('#admin-new').focus(); } catch (e) {} }, 30);
       } else if (res && res.error === 'too_many_tries') {
         adminLockAgain('잠시 뒤 다시 해 주세요');
@@ -1284,6 +1342,153 @@
       $('#admin-ok').disabled = false;
       msg.textContent = '서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.';
       msg.hidden = false;
+    });
+  }
+
+  // ---------------------------------------------------------------- 관리자 탭 2개 (공지 관리 · 회원 비밀번호 초기화, 2026-12-26)
+  function applyAdminTab() {
+    var isNotice = adminTab !== 'members';
+    var tn = $('#tab-notice'), tm = $('#tab-members');
+    tn.classList.toggle('sel', isNotice);
+    tm.classList.toggle('sel', !isNotice);
+    tn.setAttribute('aria-selected', isNotice ? 'true' : 'false');
+    tm.setAttribute('aria-selected', !isNotice ? 'true' : 'false');
+    $('#admin-pane-notice').hidden = !isNotice;
+    $('#admin-pane-members').hidden = isNotice;
+  }
+
+  function onAdminTabClick(tab) {
+    if (adminBusy) return;
+    adminTab = tab;
+    applyAdminTab();
+    if (tab === 'members' && adminMembers === null && adminPin) loadAdminMembers();
+  }
+
+  function normalizeAdminMembers(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function (m) {
+      return {
+        name: String(m && m.name || '').slice(0, 20),
+        status: (m && m.status === 'set') ? 'set' : 'reset',
+        registeredAt: Number(m && m.registeredAt) || 0,
+        resetAt: Number(m && m.resetAt) || 0
+      };
+    }).filter(function (m) { return m.name; });
+  }
+
+  function adminDateText(ts) {
+    if (!ts) return '-';
+    return dayKey(ts).replace(/-/g, '.');   // 2026.12.24 (한국시간)
+  }
+
+  // 회원 목록 받기: action=admin_members (관리자 비번 검증 포함)
+  function loadAdminMembers() {
+    if (!adminPin) return;
+    adminMembers = null;
+    var ul = $('#admin-member-list');
+    $('#admin-mcount').textContent = '불러오는 중…';
+    ul.innerHTML = '<li class="empty">불러오는 중…</li>';
+    function loadFail() {
+      if (!adminPin) return;
+      $('#admin-mcount').textContent = '';
+      ul.innerHTML = '<li class="empty">회원 목록을 불러오지 못했어요. «회원 비밀번호 초기화» 탭을 한 번 더 눌러 주세요.</li>';
+    }
+    apiGet('admin_members', { pin: adminPin }).then(function (res) {
+      if (!adminPin) return;                  // 그사이 시트를 닫음
+      if (res && res.ok) {
+        adminMembers = normalizeAdminMembers(res.members);
+        renderAdminMembers();
+      } else if (res && res.error === 'bad_pin') {
+        adminLockAgain('비밀번호가 맞지 않아요');
+      } else if (res && res.error === 'too_many_tries') {
+        adminLockAgain('잠시 뒤 다시 해 주세요');
+      } else {
+        loadFail();
+      }
+    }, loadFail);
+  }
+
+  // 회원 목록 그림: 이름 · 상태(설정됨 / 초기화 대기) · 등록일 · [초기화] (비번이 설정된 회원만)
+  function renderAdminMembers() {
+    var ul = $('#admin-member-list');
+    var list = adminMembers || [];
+    $('#admin-mcount').textContent = list.length + '명';
+    if (!list.length) {
+      ul.innerHTML = '<li class="empty">등록된 회원이 없어요</li>';
+      return;
+    }
+    ul.innerHTML = list.map(function (m) {
+      var isSet = m.status === 'set';
+      return '<li class="m-item">' +
+        '<div class="m-main">' +
+          '<div class="m-top"><span class="m-name">' + esc(m.name) + '</span>' +
+            '<span class="m-badge ' + (isSet ? 'set' : 'reset') + '">' + (isSet ? '설정됨' : '초기화 대기') + '</span></div>' +
+          '<div class="m-sub">등록 ' + esc(adminDateText(m.registeredAt)) + '</div>' +
+        '</div>' +
+        (isSet ? '<button type="button" class="admin-del admin-reset" data-name="' + esc(m.name) + '">초기화</button>' : '') +
+      '</li>';
+    }).join('');
+  }
+
+  function onAdminMemberClick(e) {
+    var btn = e.target.closest ? e.target.closest('.admin-reset') : null;
+    if (!btn) return;
+    openAdminConfirm(btn.getAttribute('data-name'));
+  }
+
+  // 초기화 확인 창: [초기화]를 누르면 바로 실행하지 않고 한 번 더 묻는다
+  function openAdminConfirm(name) {
+    if (!name || adminBusy || !adminPin) return;
+    adminConfirmName = name;
+    $('#admin-confirm-text').innerHTML = '<b>' + esc(name) + '</b> 님의 비밀번호를 초기화할까요?<br>초기화하면 이 회원은 다음에 «이름 + 새 4자리»로 다시 설정합니다.';
+    var okBtn = $('#admin-confirm-ok');
+    okBtn.disabled = false;
+    okBtn.textContent = '초기화';
+    $('#admin-confirm').hidden = false;
+    setTimeout(function () { try { $('#admin-confirm-cancel').focus(); } catch (e) {} }, 30);
+  }
+
+  function closeAdminConfirm() {
+    adminConfirmName = null;
+    $('#admin-confirm').hidden = true;
+  }
+
+  // 확인 창의 [초기화]: action=admin_reset_pin → 응답의 새 회원 목록으로 다시 그림
+  function onAdminConfirmOk() {
+    var name = adminConfirmName;
+    if (!name || adminBusy || !adminPin) return;
+    adminBusy = true;
+    var okBtn = $('#admin-confirm-ok');
+    okBtn.disabled = true;
+    okBtn.textContent = '초기화 중…';
+    apiGet('admin_reset_pin', { pin: adminPin, name: name }).then(function (res) {
+      adminBusy = false;
+      okBtn.disabled = false;
+      okBtn.textContent = '초기화';
+      if (res && res.ok) {
+        adminMembers = normalizeAdminMembers(res.members);
+        renderAdminMembers();
+        closeAdminConfirm();
+        showToast(name + ' 님의 비밀번호를 초기화했어요');
+      } else if (res && res.error === 'bad_pin') {
+        closeAdminConfirm();
+        adminLockAgain('비밀번호가 맞지 않아요');
+      } else if (res && res.error === 'too_many_tries') {
+        closeAdminConfirm();
+        showToast('잠시 뒤 다시 해 주세요');
+      } else if (res && res.error === 'no_member') {
+        closeAdminConfirm();
+        showToast('회원을 찾을 수 없어요. 목록을 다시 불러올게요');
+        loadAdminMembers();
+      } else {
+        closeAdminConfirm();
+        showToast('초기화하지 못했어요. 잠시 뒤 다시 해 주세요.');
+      }
+    }, function () {
+      adminBusy = false;
+      okBtn.disabled = false;
+      okBtn.textContent = '초기화';
+      showToast('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.');
     });
   }
 
@@ -1378,15 +1583,28 @@
   // ---------------------------------------------------------------- 이벤트 묶기
   function bindEvents() {
     $('#start-form').addEventListener('submit', onStartSubmit);
+    // 이름 칸에서 Enter → 비밀번호 4자리 칸으로 (비밀번호 칸에서 Enter → 서버 전송/제출)
     $('#in-name').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && $('#in-phone').value.trim() === '') {
+      if (e.key === 'Enter' && $('#in-pin').value.trim() === '') {
         e.preventDefault();
-        $('#in-phone').focus();
+        $('#in-pin').focus();
       }
+    });
+    // 비밀번호 4자리 칸: 숫자만 남기고 4자리로 자름 (글자·기호는 입력되지 않음 = 검증 1차)
+    $('#in-pin').addEventListener('input', function () {
+      var v = digits(this.value).slice(0, 4);
+      if (this.value !== v) this.value = v;
     });
     $('#btn-find').addEventListener('click', onFindToggle);
     $('#btn-find-go').addEventListener('click', onFindGo);
-    $('#in-last4').addEventListener('keydown', function (e) {
+    $('#in-find-pin').addEventListener('input', function () {
+      var v = digits(this.value).slice(0, 4);
+      if (this.value !== v) this.value = v;
+    });
+    $('#in-find-name').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('#in-find-pin').focus(); }
+    });
+    $('#in-find-pin').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); onFindGo(); }
     });
 
@@ -1408,7 +1626,7 @@
       tk.addEventListener('keydown', onTickerKey);
     });
 
-    // 숨은 문: 머리글 오른쪽 칩 3번 연속 탭 → 공지 관리 시트
+    // 숨은 문: 머리글 오른쪽 칩 3번 연속 탭 → 관리자 시트
     $all('.hright .chip').forEach(function (chip) {
       chip.addEventListener('click', onHiddenChipTap);
     });
@@ -1426,12 +1644,23 @@
     });
     $('#admin-add').addEventListener('click', onAdminAdd);
     $('#admin-list').addEventListener('click', onAdminListClick);
+    // 관리자 탭 2개(공지 관리 · 회원 비밀번호 초기화)와 초기화 확인 창 (2026-12-26)
+    $('#tab-notice').addEventListener('click', function () { onAdminTabClick('notice'); });
+    $('#tab-members').addEventListener('click', function () { onAdminTabClick('members'); });
+    $('#admin-member-list').addEventListener('click', onAdminMemberClick);
+    $('#admin-confirm-cancel').addEventListener('click', closeAdminConfirm);
+    $('#admin-confirm-ok').addEventListener('click', onAdminConfirmOk);
+    $('#admin-confirm').addEventListener('click', function (e) { if (e.target === this) closeAdminConfirm(); });
 
     $('#detail-backdrop').addEventListener('click', function (e) { if (e.target === this) closeDetail(); });
     $('#detail-close').addEventListener('click', closeDetail);
     $('#detail-ok').addEventListener('click', closeDetail);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { closeAdmin(); closeDetail(); }
+      if (e.key === 'Escape') {
+        if (!$('#admin-confirm').hidden) { closeAdminConfirm(); return; }   // 확인 창이 먼저 닫힘
+        closeAdmin();
+        closeDetail();
+      }
     });
 
     window.addEventListener('hashchange', function () {
