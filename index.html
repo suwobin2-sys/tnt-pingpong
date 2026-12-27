@@ -169,7 +169,11 @@
         <span class="hline h1" aria-hidden="true"></span><span class="hline h2" aria-hidden="true"></span><span class="hball" aria-hidden="true"></span>
         <div class="hl">지금 탁구장에</div>
         <div class="hn"><span class="num" id="st-count">4</span><span class="unit">명</span><span class="hlab" id="st-hero-label">운동 중</span></div>
-        <div class="hs"><span class="ld" aria-hidden="true"></span><span id="st-updated">방금 20:18에 업데이트됐어요</span></div>
+        <!-- 2026-12-27: «마지막 업데이트 시각(HH:MM:SS)» + 바로 옆 «↻ 새로고침» 버튼 -->
+        <div class="hsrow">
+          <div class="hs"><span class="ld" aria-hidden="true"></span><span id="st-updated">업데이트 확인 중…</span></div>
+          <button type="button" class="hsbtn" id="btn-status-refresh"><span class="rfic" aria-hidden="true">↻</span><span>새로고침</span></button>
+        </div>
       </div>
 
       <div class="statcards">

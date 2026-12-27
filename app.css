@@ -291,12 +291,32 @@ input { font: inherit; letter-spacing: inherit; }
   font-size: 13px; font-weight: 800; line-height: 1.2; color: #FFFFFF; white-space: nowrap;
   background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.42);
 }
+/* 2026-12-27: «HH:MM:SS 업데이트됨» 배지 + 바로 옆 «↻ 새로고침» 버튼 (한 줄 고정 · 360px에서도 줄바꿈·겹침 0) */
+.hero .hsrow { position: relative; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; margin-top: 5px; }
 .hero .hs {
-  position: relative; display: inline-flex; align-items: center; gap: 5px; margin-top: 5px;
+  position: relative; display: inline-flex; align-items: center; gap: 5px; margin-top: 0; flex: 0 1 auto; min-width: 0;
   background: #FFFFFF; border: 1px solid #FFFFFF; padding: 5px 11px; border-radius: 999px;
   font-size: 13px; font-weight: 800; color: var(--teal-text); white-space: nowrap;
 }
-.hero .hs .ld { width: 6px; height: 6px; border-radius: 50%; background: #0C8558; display: inline-block; }
+.hero .hs .ld { width: 6px; height: 6px; border-radius: 50%; background: #0C8558; display: inline-block; flex: none; }
+.hero .hs #st-updated { overflow: hidden; text-overflow: ellipsis; }
+.hero .hsbtn {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 34px; padding: 0 12px; border-radius: 999px;
+  background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.66);
+  color: #FFFFFF; font-size: 13px; font-weight: 800; line-height: 1; white-space: nowrap;
+  touch-action: manipulation; transition: background .15s ease, transform .1s ease;
+}
+.hero .hsbtn:active { background: rgba(255,255,255,.30); transform: scale(.97); }
+/* 손가락 터치 영역은 보이는 알약보다 조금 더 크게 (높이 약 44px 상당) */
+.hero .hsbtn::before { content: ''; position: absolute; top: -5px; right: -4px; bottom: -5px; left: -4px; border-radius: 999px; }
+.hero .hsbtn:focus-visible { outline: 3px solid #FFE08A; outline-offset: 2px; }
+.hero .hsbtn:disabled { cursor: default; }
+.hero .hsbtn.is-busy { opacity: .85; }
+.hero .hsbtn .rfic { display: inline-block; font-size: 15px; line-height: 1; }
+.hero .hsbtn.is-busy .rfic { animation: hs-spin .7s linear infinite; }
+@keyframes hs-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hero .hsbtn.is-busy .rfic { animation: none; } }
 
 .statcards { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
 .statblock { display: flex; flex-direction: column; }
@@ -608,4 +628,9 @@ input { font: inherit; letter-spacing: inherit; }
   .histsum-main { font-size: 20px; }
   .histback { font-size: 12px; padding: 4px 9px 4px 6px; }
   .hc-title { font-size: 15.5px; }
+  /* 현황 «업데이트됨» 배지 + «↻ 새로고침» 버튼 — 360px 보정 (2026-12-27) */
+  .hero .hsrow { gap: 5px; }
+  .hero .hs { font-size: 12px; padding: 4px 9px; gap: 4px; }
+  .hero .hsbtn { font-size: 12px; padding: 0 10px; min-height: 32px; gap: 3px; }
+  .hero .hsbtn .rfic { font-size: 14px; }
 }

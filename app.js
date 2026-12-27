@@ -33,6 +33,12 @@
    - 공용 장부(2026-12-24): 앱이 켜질 때 Apps Script 웹앱(action=state)에서 회원·태그를 받아 씁니다.
        · 서버가 되면: 회원·태그·현황·순위·상세를 모두 서버 값으로 계산 (등록=register · 태그=tag · 취소=undo)
        · 서버가 안 되면(또는 주소에 ?demo=1): data.js의 «데모» 데이터로 돌아가고 화면 오른쪽 위에 «데모» 표시
+   - 현황 «마지막 업데이트 시각»·«↻ 새로고침» (2026-12-27): #status 초록 히어로의 배지는
+       예전 «방금 HH:MM에 업데이트됐어요»(오늘 마지막 «태그» 시각) 대신 «HH:MM:SS 업데이트됨» —
+       마지막으로 구글 시트(action=state)를 실제로 받아 화면에 반영한 시각(lastSyncedAt = Date.now()).
+       · 받기 전 서버 로딩 중이면 «업데이트 확인 중…» · 데모 모드에서는 화면을 그린 시각
+       · 바로 옆 «↻ 새로고침» 버튼: 누르면 즉시 action=state 를 다시 불러오고, 받는 동안은
+         버튼 잠금 + ↻ 회전 → 끝나면 원복하고 시각을 바로 바꿈. 실패하면 토스트 안내
    - 소리·진동(2026-12-25): 태그 결과에 따라 짧은 안내 소리(audio/in·out.mp3)와 진동을 냅니다.
        · 입실(그날 1번째 태그)  → audio/in.mp3  + 진동 [80]        (짧게 1번)
        · 퇴실(그날 2번째 태그)  → audio/out.mp3 + 진동 [80,70,80]  (짧게 2번)
@@ -56,6 +62,8 @@
   //    서버가 안 되면(네트워크·실패·?demo=1) 데모 모드로 돌아가 화면에 «데모» 표시
   var API_URL = 'https://script.google.com/macros/s/AKfycbwU0QKGJd5ET0tKPam6HzY9s-y8sgb2OqsbLKhrDFKPT75Lb2znO_Y8JkPOzgakbQ3nTQ/exec';
   var SERVER = { mode: 'demo', loading: true, members: [], tags: {}, now: 0 };   // mode: 'demo' | 'server'
+  var lastSyncedAt = 0;   // 마지막으로 구글 시트(state)를 받아 적용한 시각(ms) — #st-updated «HH:MM:SS 업데이트됨» 표시용 (2026-12-27)
+  var statusRefreshing = false;   // «↻ 새로고침» 실행 중(중복 클릭 막기) (2026-12-27)
   var DEMO_FORCE = /(?:^|[?&])demo=1(?:&|$)/.test(location.search || '');
   var SERVER_BOOT_TIMEOUT = 8000;
 
@@ -74,10 +82,14 @@
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   // 시각 표시는 기기 시간대와 상관없이 항상 한국시간(Asia/Seoul)으로
-  var _hmFmt = null, _dayFmt = null;
+  var _hmFmt = null, _dayFmt = null, _hmsFmt = null;
   function hm(ts) {
     if (!_hmFmt) _hmFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     return _hmFmt.format(new Date(ts));           // "19:12"
+  }
+  function hms(ts) {
+    if (!_hmsFmt) _hmsFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    return _hmsFmt.format(new Date(ts));          // "22:10:15" — 초까지 보여 «새로고침» 누른 즉시 바뀐 게 보임
   }
   function dayKey(ts) {
     if (!_dayFmt) _dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -199,6 +211,7 @@
     });
   }
   function applyServerState(data) {
+    lastSyncedAt = Date.now();   // 구글 시트(state)를 실제로 받아 화면에 반영한 시각 (2026-12-27)
     SERVER.now = data.now || Date.now();
     SERVER.members = (data.members || []).map(function (m) {
       return { name: String(m.name || ''), registeredAt: m.registeredAt || 0 };
@@ -250,16 +263,19 @@
     }
   }
   // 다른 회원이 찍은 태그도 보이도록 state를 다시 받아 그림
+  //  → 끝나면 새 state를 반영했으면 true, 실패(끊김·서버 오류)면 false 로 끝나는 Promise (2026-12-27)
   function refreshServerState() {
-    if (SERVER.mode !== 'server') return;
-    apiGet('state').then(function (d) {
+    if (SERVER.mode !== 'server') { renderCurrent(); return Promise.resolve(false); }
+    return apiGet('state').then(function (d) {
       if (d && d.ok && SERVER.mode === 'server') {
         applyServerState(d);
         syncMeWithServer();
         updateModeBadge();
         renderCurrent();
+        return true;
       }
-    }, function () { /* 잠깐 끊겨도 화면은 그대로 둠 */ });
+      return false;
+    }, function () { return false; /* 잠깐 끊겨도 화면은 그대로 둠 */ });
   }
   // 화면 오른쪽 위 «데모» 표시 — 공용 장부에 연결되면 숨김
   function updateModeBadge() {
@@ -423,17 +439,14 @@
     return { current: current, left: left, all: current.concat(left), total: current.length + left.length };
   }
 
-  // «방금 HH:MM에 업데이트됐어요» — 오늘 태그 중 가장 늦은 시각 (없으면 데모 기본값)
-  function latestUpdated(now) {
-    now = now || Date.now();
-    var today = dayKey(now);
-    var max = null;
-    keysWithTagsOn(today).forEach(function (k) {
-      var t = tagsOn(k, today);
-      if (t.length) max = (max === null) ? t[t.length - 1] : Math.max(max, t[t.length - 1]);
-    });
-    if (max === null) return SERVER.mode === 'server' ? hm(now) : DEMO_LAST_UPDATED;
-    return hm(max);
+  // «HH:MM:SS 업데이트됨» — 마지막으로 구글 시트(state)를 받아온 시각 (2026-12-27)
+  //  · 서버 모드: action=state 응답을 실제로 받아 적용한 시각(lastSyncedAt) — «오늘 마지막 태그 시각»이 아님
+  //  · 데모 모드: 서버가 없으므로 지금 화면을 그린 시각
+  //  · 첫 응답 전(SERVER.loading)이면 «업데이트 확인 중…»
+  function updatedText(now) {
+    if (SERVER.loading) return '업데이트 확인 중…';
+    var t = (SERVER.mode === 'server' && lastSyncedAt) ? lastSyncedAt : (now || Date.now());
+    return hms(t) + ' 업데이트됨';
   }
 
   // 전체 회원 명단 (서버 모드: 공용 장부 회원 전부 · 데모: 38명 + 새로 등록한 «나» 1명)
@@ -1046,7 +1059,7 @@
     $('#st-current').textContent = p.current.length;
     $('#st-left').textContent = p.left.length;
 
-    $('#st-updated').textContent = '방금 ' + latestUpdated(now) + '에 업데이트됐어요';
+    $('#st-updated').textContent = updatedText(now);
     $('#st-sort').textContent = '도착 시간 순 · ' + p.current.length + '명';
 
     renderCardList('list-all', 'all', p);
@@ -1100,6 +1113,31 @@
     var k = card.getAttribute('data-card');
     openCards[k] = !openCards[k];
     renderStatus();
+  }
+
+  // 「↻ 새로고침」 (2026-12-27): 누르면 바로 구글 시트(state)를 다시 받아 온다
+  //   · 받는 동안 버튼 잠금 + ↻ 회전(최소 450ms는 돌려 눈에 보이게) → 끝나면 원복하고 «HH:MM:SS 업데이트됨» 시각을 바꿈
+  //   · 실패(끊김·서버 오류)면 버튼만 원복하고 토스트로 안내 — 콘솔 오류 없음
+  function onStatusRefreshClick() {
+    var btn = $('#btn-status-refresh');
+    if (!btn || statusRefreshing) return;
+    statusRefreshing = true;
+    btn.disabled = true;
+    btn.classList.add('is-busy');
+    btn.setAttribute('aria-busy', 'true');
+    var startedAt = Date.now();
+    function finish(ok) {
+      var wait = Math.max(0, 450 - (Date.now() - startedAt));
+      setTimeout(function () {
+        statusRefreshing = false;
+        btn.disabled = false;
+        btn.classList.remove('is-busy');
+        btn.removeAttribute('aria-busy');
+        if (!ok) showToast('새로고침하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+      }, wait);
+    }
+    if (SERVER.mode === 'server') refreshServerState().then(finish);
+    else { renderCurrent(); finish(true); }   // 데모: 서버 없이 화면 시각만 새로 그림
   }
 
   function onPillsClick(e) {
@@ -1889,6 +1927,7 @@
 
     $('.statcards').addEventListener('click', onStatcardsClick);
     $('#st-pills').addEventListener('click', onPillsClick);
+    $('#btn-status-refresh').addEventListener('click', onStatusRefreshClick);   // 2026-12-27: «↻ 새로고침»
     $('#btn-to-rank').addEventListener('click', function () { go('rank'); });
     $('#btn-to-tag').addEventListener('click', function () { go('tag'); });
 
@@ -2013,6 +2052,7 @@
     mode: function () { return SERVER.mode; },
     serverTags: function () { return JSON.parse(JSON.stringify(SERVER.tags)); },
     refresh: refreshServerState,
+    lastSyncedAt: function () { return lastSyncedAt; },   // 검수용: 마지막 state 반영 시각(ms)
     addNotice: addNotice,
     getNotices: function () { return notices.slice(); },
     getNoticeItems: function () { return JSON.parse(JSON.stringify(noticeItems)); },
