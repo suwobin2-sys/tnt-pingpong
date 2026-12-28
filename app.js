@@ -52,8 +52,11 @@
        · 저장: 서버 모드 action=coming (GET name·at(예정시각 ms)·note) · 취소: action=comingCancel
            state 응답의 coming([{id,name,at,note,ts}])을 SERVER.coming 에 담고, 없으면(구버전 서버) 빈 배열
            데모 모드(?demo=1)는 이 브라우저 localStorage(TNT_COMING)에 같은 모양으로 저장
-       · «곧 올 회원» 자동 제외 3가지: ① 그 회원이 오늘 태그를 찍으면 ② 자정이 지나 어제 예정이 되면
-           ③ 본인이 취소하면 — activeComing() 이 매번 계산하고 서버 state.coming 도 같은 기준으로 걸러 줌
+       · «오늘 갈게요» 허용 범위(2026-12-28 저녁 수정): 오늘 태그 0개(아직 안 온 회원) + 짝수 개(오전에 다녀간 회원) 모두 허용
+           지금 탁구장 안(오늘 태그 홀수 개)만 막음 — «지금 탁구장에서 운동 중이세요…» 토스트(버튼 클릭·already_present 공통)
+       · «곧 올 회원» 자동 제외 4가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
+           ③ 예정을 남긴 시각(ts) 뒤에 새 태그를 찍으면(오전 옛 태그 tagTs <= ts 는 방해하지 않음) ④ 본인이 취소하면
+           — activeComing() 이 매번 계산하고 서버 state.coming 도 같은 기준으로 걸러 줌 (ts 없는 항목은 예정시각 at 으로 폴백)
        · 안 본 예정 알림: localStorage TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각)
            앱을 다시 열 때 · 30초 자동 갱신 때 · 화면을 새로고침할 때 처음 보는 예정(내 것 제외)이 있으면
            화면 맨 위 배너(«홍길동 님이 30분 뒤에 온다고 남겼어요!» + «곧 올 회원 N명») + «딩동» 2음 차임벨(Web Audio)
@@ -369,7 +372,9 @@
   // ---------------------------------------------------------------- «오늘 갈게요» (곧 올 회원) — 2026-12-28
   //  · 서버 모드: action=state 의 coming([{id,name,at,note,ts}]) · 저장 action=coming · 취소 action=comingCancel
   //  · 데모 모드: 이 브라우저 localStorage(TNT_COMING)에 같은 모양으로 저장
-  //  · «곧 올 회원» 자동 제외 3가지: ① 그 회원이 오늘 태그를 찍으면 ② 자정이 지나 어제 예정이 되면 ③ 본인이 취소하면
+  //  · «곧 올 회원» 자동 제외 4가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
+  //      ③ 예정 남긴 시각(ts) 뒤에 새 태그(tagTs > ts) ④ 본인이 취소하면. 오전 옛 태그(tagTs <= ts)는 오후 예정을 지우지 않음
+  //  · ts 가 없는 항목은 0 이 아니라 예정시각(at)으로 안전 폴백 (0 이면 오늘 태그가 모두 «나중»이 되어 잘못 걸러짐)
   //  · 안 본 예정 알림: TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각) — 다시 열 때·30초 갱신 때 배너+«딩동»
   function normalizeComing(list) {
     if (!Array.isArray(list)) return [];
@@ -396,7 +401,12 @@
   }
   function saveDemoComing(rows) { storeSet(LS_COMING, JSON.stringify(normalizeComing(rows))); }
 
-  // 지금 «곧 올 회원»으로 보여 줄 예정 — 오늘 것 · 오늘 이미 태그한 회원은 제외 · 도착 예정 시간 순
+  // 지금 «곧 올 회원»으로 보여 줄 예정 — 오늘 것 · 아래 3가지에 해당하면 제외 · 도착 예정 시간 순
+  //   ① 자정이 지나 어제 예정이 되면
+  //   ② 지금 탁구장 안(오늘 태그 홀수 개 = 마지막 태그가 입실인 «지금 운동 중»)이면
+  //   ③ 예정을 남긴 시각(ts) 뒤에 새 태그를 찍었으면 (tagTs > ts) — 오전에 찍은 옛 태그(tagTs <= ts)는 오후에 남긴 예정을 지우지 않음
+  //   · 다녀간 회원(오늘 태그 짝수 개 · 모두 ts 이전)의 예정은 그대로 표시
+  //   · ts 가 없는 예전 항목은 예정시각(at)으로 폴백 (0 으로 두면 오늘 태그가 모두 tagTs > ts 가 되어 잘못 제외됨)
   function activeComing(now) {
     now = now || Date.now();
     var today = dayKey(now);
@@ -404,10 +414,15 @@
     var out = [];
     (src || []).forEach(function (c) {
       if (!c || !c.name || !(c.at > 0)) return;
-      if (dayKey(c.at) !== today) return;                 // ② 자정이 지나면 자동 제외 (어제 예정)
+      if (dayKey(c.at) !== today) return;                 // ① 자정이 지나면 자동 제외 (어제 예정)
       var mem = BY_NAME[c.name];
       var key = mem ? mem.key : ((SERVER.mode === 'server' ? 'srv:' : 'demo:') + c.name);
-      if (tagsOn(key, today).length > 0) return;          // ① 오늘 이미 태그한 회원은 자동 제외
+      var todayTags = tagsOn(key, today);
+      if (todayTags.length % 2 === 1) return;             // ② 지금 탁구장 안(홀수 태그)이면 자동 제외
+      var since = (c.ts > 0) ? c.ts : c.at;               // ts 없는 항목은 예정시각으로 안전 폴백
+      for (var i = 0; i < todayTags.length; i++) {
+        if (todayTags[i] > since) return;                 // ③ 예정을 남긴 뒤에 새 태그를 찍었으면 자동 제외
+      }
       out.push(c);
     });
     out.sort(function (a, b) { return (a.at - b.at) || (a.ts - b.ts) || a.name.localeCompare(b.name, 'ko'); });
@@ -582,8 +597,9 @@
       go('start');
       return;
     }
-    if (tagsOn(me.key, dayKey(Date.now())).length > 0) {
-      showToast('오늘은 이미 출석을 찍으셨어요. «곧 올 회원»은 아직 안 오신 분들을 위한 거예요');
+    // 2026-12-28 저녁: 오늘 태그 0개(아직 안 온 회원) + 짝수 개(다녀간 회원)는 허용 — 지금 탁구장 안(홀수 개)만 막음
+    if (tagsOn(me.key, dayKey(Date.now())).length % 2 === 1) {
+      showToast('지금 탁구장에서 운동 중이세요. 나가신 뒤에 다시 «오늘 갈게요»를 남기실 수 있어요');
       return;
     }
     openComingSheet();
@@ -700,7 +716,8 @@
           var err = res && res.error;
           if (err === 'when_past') return fail('지금보다 늦은 시간을 골라 주세요 (지금 ' + hm(Date.now()) + ').');
           if (err === 'when_invalid') return fail('오늘 안의 시간만 고를 수 있어요.');
-          if (err === 'already_tagged') return fail('오늘은 이미 출석을 찍으셨어요. «곧 올 회원»은 아직 안 오신 분들을 위한 거예요.');
+          if (err === 'already_present') return fail('지금 탁구장에서 운동 중이세요. 나가신 뒤에 다시 «오늘 갈게요»를 남기실 수 있어요');
+          if (err === 'already_tagged') return fail('지금 서버가 이전 판이에요. 잠시 뒤 다시 해 주세요.');   // 구버전 서버(오늘 태그가 있으면 모두 막던 판) 호환
           if (err === 'not_member') return fail('회원 정보를 찾지 못했어요. «내 출석 화면»에서 이름과 비밀번호 4자리로 다시 들어와 주세요.');
           if (err === 'unknown_action') return fail('지금 서버가 «오늘 갈게요»를 아직 준비하지 못했어요. 잠시 뒤 다시 해 주세요.');
           return fail('«오늘 갈게요»를 저장하지 못했어요. 잠시 뒤 다시 해 주세요.');
