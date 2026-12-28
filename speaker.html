@@ -17,6 +17,9 @@
    - 3분 안 중복 태그(서버 dup 응답)는 시트에 기록되지 않고 state 의 dupEvents(최근 5분·최대 20건)로만 옴 —
      처음 본 것은 침묵하고, 이후 새로 생긴 것만 «○○ 님, 이미 태그하셨어요»(배지 «중복»)로 읽어 줌.
      dupEvents 가 없는 구버전 서버 응답이어도 오류 없이 그대로 동작함.
+   - 2026-12-28: «오늘 갈게요» 예정(state.coming) — 새 예정이 올라오면 «딩동» 차임벨(Web Audio) 뒤에
+     «홍길동 님이 30분 뒤에 온다고 남겼어요.» 로 읽어 줌(배지 «갈게요»). 같은 예정(id)은 한 번만 안내.
+     coming 이 없는 구버전 서버 응답이어도 오류 없이 그대로 동작함.
    ========================================================================= */
 :root{
   --orange:#CC470C; --orange-dark:#B93E0B; --orange-soft:#FFE9D6;
@@ -100,10 +103,12 @@ body{
 .now-card.is-in{border-color:#8ED2CC;background:linear-gradient(160deg,#EDF9F8 0%,#FFFFFF 62%)}
 .now-card.is-out{border-color:#F3B48A;background:linear-gradient(160deg,#FFF3E8 0%,#FFFFFF 62%)}
 .now-card.is-dup{border-color:#E8C476;background:linear-gradient(160deg,#FFF8E3 0%,#FFFFFF 62%)}
+.now-card.is-coming{border-color:#9DB9EC;background:linear-gradient(160deg,#EEF4FF 0%,#FFFFFF 62%)}
 .badge{display:inline-flex;align-items:center;font-size:12.5px;font-weight:900;border-radius:999px;padding:3px 11px;color:#fff;letter-spacing:.02em;white-space:nowrap}
 .badge.in{background:var(--teal)}
 .badge.out{background:var(--orange)}
 .badge.dup{background:var(--dup)}
+.badge.coming{background:#2563B8}
 .now-text{
   font-size:clamp(30px,4.6vw,54px);font-weight:900;letter-spacing:-.03em;line-height:1.22;
   color:var(--ink);overflow-wrap:anywhere;min-height:1.3em;
@@ -149,6 +154,7 @@ body{
 .hist-item.in{border-left:5px solid var(--teal)}
 .hist-item.out{border-left:5px solid var(--orange)}
 .hist-item.dup{border-left:5px solid #D99A00}
+.hist-item.coming{border-left:5px solid #2563B8}
 .h-time{font-size:13px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:2px}
 .h-body{min-width:0}
 .h-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -235,7 +241,7 @@ body{
 
     <section class="card hist-card" aria-label="최근 호명 내역">
       <div class="card-h"><span>최근 호명 내역</span><span id="histCount" class="count">0건</span></div>
-      <p id="histEmpty" class="empty">아직 호명 내역이 없습니다.<br>새 태그가 들어오면 여기에 쌓입니다.</p>
+      <p id="histEmpty" class="empty">아직 호명 내역이 없습니다.<br>새 태그나 «오늘 갈게요» 예정이 들어오면 여기에 쌓입니다.</p>
       <ol id="histList" class="hist"></ol>
     </section>
 
@@ -338,6 +344,25 @@ body{
   function dayKey(ts) {
     if (!_dayFmt) _dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
     return _dayFmt.format(new Date(ts));     // YYYY-MM-DD (한국시간)
+  }
+  var _hmFmt = null;
+  function fmtHM(ts) {
+    if (!_hmFmt) _hmFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return _hmFmt.format(new Date(ts));      // "19:30"
+  }
+  // «곧» · «30분 뒤» · «1시간 뒤» — 예정 시각(as)까지 남은 시간 (앱 app.js comingRel 과 같은 문구)
+  function comingRel(at, now) {
+    var diff = at - now;
+    if (diff < 5 * 60000) return '곧';
+    var mins = Math.round(diff / 60000);
+    if (mins < 60) return mins + '분 뒤';
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return (m < 5) ? (h + '시간 뒤') : (h + '시간 ' + m + '분 뒤');
+  }
+  // «홍길동 님이 30분 뒤에 온다고 남겼어요.» (2026-12-28 «오늘 갈게요» 음성 문구)
+  function comingSentence(name, at, now) {
+    var rel = comingRel(at, now);
+    return name + ' 님이 ' + (rel === '곧' ? '곧' : (rel + '에')) + ' 온다고 남겼어요.';
   }
 
   // =====================================================================
@@ -451,6 +476,65 @@ body{
   }
 
   // =====================================================================
+  // 6-1. «딩동» 차임벨 (Web Audio API) — «오늘 갈게요» 예정 안내 앞에 울림 (2026-12-28)
+  //   · 딩(987.77Hz) → 동(783.99Hz) 두 음에 옥타브 위 배음을 살짝 섞음
+  //   · [음성 안내 켜기] 클릭(사용자 동작) 안에서 AudioContext 를 미리 깨워 둔다
+  // =====================================================================
+  var chimeCtx = null;
+  function primeChime() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!chimeCtx) chimeCtx = new AC();
+      if (chimeCtx.state === 'suspended' && chimeCtx.resume) chimeCtx.resume();
+    } catch (e) { /* 소리를 못 내도 음성 안내는 그대로 */ }
+  }
+  function chime() {
+    return new Promise(function (resolve) {
+      var finished = false;
+      function fin() { if (finished) return; finished = true; resolve(); }
+      setTimeout(fin, 1600);                               // resume 이 안 풀려도 큐가 멈추지 않게
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { fin(); return; }
+      try {
+        if (!chimeCtx) chimeCtx = new AC();
+        var ctx = chimeCtx;
+        var run = function () {
+          try {
+            var t0 = ctx.currentTime + 0.02;
+            [[987.77, 0, 0.5, 0.26], [783.99, 0.34, 0.85, 0.30]].forEach(function (n) {
+              var osc = ctx.createOscillator(), g = ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(n[0], t0 + n[1]);
+              g.gain.setValueAtTime(0.0001, t0 + n[1]);
+              g.gain.exponentialRampToValueAtTime(n[3], t0 + n[1] + 0.02);
+              g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+              osc.connect(g); g.connect(ctx.destination);
+              osc.start(t0 + n[1]); osc.stop(t0 + n[1] + n[2] + 0.05);
+            });
+            [[1975.53, 0, 0.22, 0.05], [1567.98, 0.34, 0.3, 0.05]].forEach(function (n) {
+              var o2 = ctx.createOscillator(), g2 = ctx.createGain();
+              o2.type = 'triangle';
+              o2.frequency.setValueAtTime(n[0], t0 + n[1]);
+              g2.gain.setValueAtTime(0.0001, t0 + n[1]);
+              g2.gain.exponentialRampToValueAtTime(n[3], t0 + n[1] + 0.015);
+              g2.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+              o2.connect(g2); g2.connect(ctx.destination);
+              o2.start(t0 + n[1]); o2.stop(t0 + n[1] + n[2] + 0.05);
+            });
+            setTimeout(fin, 1350);
+          } catch (e) { fin(); }
+        };
+        if (ctx.state === 'running') { run(); return; }
+        var p = ctx.resume();
+        if (p && typeof p.then === 'function') {
+          p.then(function () { if (ctx.state === 'running') run(); else fin(); }, function () { fin(); });
+        } else fin();
+      } catch (e) { fin(); }
+    });
+  }
+
+  // =====================================================================
   // 7. 상태 표시
   // =====================================================================
   var conn = 'init';        // init | ok | reconnecting
@@ -504,7 +588,7 @@ body{
   // =====================================================================
   // 8. 지금 안내 카드 · 최근 호명 내역 (회원 이름은 textContent 로만 넣음 — XSS 방지)
   // =====================================================================
-  function kindLabel(kind) { return kind === 'in' ? '입실' : (kind === 'out' ? '퇴실' : '중복'); }
+  function kindLabel(kind) { return kind === 'in' ? '입실' : (kind === 'out' ? '퇴실' : (kind === 'coming' ? '갈게요' : '중복')); }
 
   function showNow(item) {
     els.nowText.textContent = item.text;
@@ -512,9 +596,11 @@ body{
     els.nowBadge.hidden = false;
     els.nowBadge.textContent = kindLabel(item.kind);
     els.nowBadge.className = 'badge ' + item.kind;
-    els.nowCard.classList.remove('is-in', 'is-out', 'is-dup');
+    els.nowCard.classList.remove('is-in', 'is-out', 'is-dup', 'is-coming');
     els.nowCard.classList.add('is-' + item.kind);
-    if (item.kind === 'dup') {
+    if (item.kind === 'coming') {
+      els.nowSub.textContent = '오늘 ' + fmtHM(item.at) + ' 예정 · ' + fmtHM(item.ts) + ' 남김' + (item.note ? ' · «' + item.note + '»' : '');
+    } else if (item.kind === 'dup') {
       els.nowSub.textContent = '3분 안에 다시 찍음 · ' + fmtTime(item.ts);
     } else {
       els.nowSub.textContent = '오늘 ' + item.count + '번째 태그 · ' + fmtTime(item.ts) + ' 찍힘';
@@ -631,6 +717,7 @@ body{
   // =====================================================================
   var seen = new Set();      // "이름|타임스탬프" — 이미 본 태그
   var seenDup = new Set();   // "이름|시각(ms)" — 이미 본 중복 태그 안내(state.dupEvents)
+  var seenComing = new Set(); // 예정 id — 이미 안내한 «오늘 갈게요» 예정(state.coming, 2026-12-28)
   var baselineReady = false; // 첫 응답을 기준선으로 삼았는지
   var lastState = null;      // { now, members:[], names:[], tags:{이름:[ts...]}, dupEvents:[{name,ts,lastKind}] }
 
@@ -662,7 +749,23 @@ body{
       dupEvents.push({ name: e.name.trim(), ts: dts, lastKind: (e.lastKind === 'in' ? 'in' : 'out') });
     });
     dupEvents.sort(function (a, b) { return a.ts - b.ts; });
-    return { now: now, members: members, names: names, tags: tags, dupEvents: dupEvents };
+    // 2026-12-28: «오늘 갈게요» 예정 — 구버전 서버 응답에는 coming 이 없으므로 없으면 빈 배열
+    var comingSrc = Array.isArray(data.coming) ? data.coming : [];
+    var coming = [];
+    comingSrc.forEach(function (c) {
+      if (!c || typeof c.name !== 'string' || !c.name.trim()) return;
+      var at = Number(c.at), cts = Number(c.ts);
+      if (!isFinite(at) || at <= 0) return;
+      coming.push({
+        id: String(c.id == null ? '' : c.id).trim() || (c.name.trim() + '|' + at),
+        name: c.name.trim(),
+        at: at,
+        note: String(c.note == null ? '' : c.note).trim().slice(0, 40),
+        ts: (isFinite(cts) && cts > 0) ? cts : at
+      });
+    });
+    coming.sort(function (a, b) { return (a.ts - b.ts) || (a.at - b.at); });
+    return { now: now, members: members, names: names, tags: tags, dupEvents: dupEvents, coming: coming };
   }
   function keyOf(name, ts) { return name + '|' + ts; }
 
@@ -674,6 +777,9 @@ body{
     });
     if (lastState.dupEvents) {
       lastState.dupEvents.forEach(function (d) { seenDup.add(keyOf(d.name, d.ts)); });
+    }
+    if (lastState.coming) {
+      lastState.coming.forEach(function (c) { seenComing.add(c.id); });   // 켜는 순간 이미 있던 예정은 안내 안 함
     }
     els.stBase.textContent = String(seen.size);
   }
@@ -698,10 +804,17 @@ body{
       if (!seenDup.has(kd)) freshDup.push({ name: d.name, ts: d.ts, lastKind: d.lastKind, key: kd });
     });
 
+    // 2026-12-28: 처음 보는 «오늘 갈게요» 예정 (id 기준 — 같은 예정은 몇 번을 다시 받아도 1번만 안내)
+    var freshComing = [];
+    st.coming.forEach(function (c) {
+      if (!seenComing.has(c.id)) freshComing.push(c);
+    });
+
     if (!baselineReady) {
-      // 최초 기준선: 지금 시트에 있던 태그와 이미 있던 중복 안내는 전부 «본 것»으로 저장하고 절대 읽지 않음
+      // 최초 기준선: 지금 시트에 있던 태그와 이미 있던 중복 안내·예정은 전부 «본 것»으로 저장하고 절대 읽지 않음
       fresh.forEach(function (f) { seen.add(f.key); });
       freshDup.forEach(function (d) { seenDup.add(d.key); });
+      freshComing.forEach(function (c) { seenComing.add(c.id); });
       baselineReady = true;
       els.stBase.textContent = String(seen.size);
     } else {
@@ -709,7 +822,8 @@ body{
       fresh.forEach(function (f) { seen.add(f.key); });
       freshDup.sort(function (a, b) { return a.ts - b.ts; });
       freshDup.forEach(function (d) { seenDup.add(d.key); });     // 같은 항목을 다시 받아도 1번만 안내
-      if (voiceOn && (fresh.length || freshDup.length)) {
+      freshComing.forEach(function (c) { seenComing.add(c.id); }); // 같은 예정을 다시 받아도 1번만 안내
+      if (voiceOn && (fresh.length || freshDup.length || freshComing.length)) {
         var items = [];
         fresh.forEach(function (f) {
           // 그날(한국시간) 태그 개수: 이 태그까지 포함해 세어 홀수=입실, 짝수=퇴실
@@ -733,6 +847,17 @@ body{
             kind: 'dup',
             lastKind: d.lastKind,
             text: d.name + ' 님, 이미 태그하셨어요'
+          });
+        });
+        freshComing.forEach(function (c) {
+          // «오늘 갈게요» — 차임벨 + «홍길동 님이 30분 뒤에 온다고 남겼어요.»
+          items.push({
+            name: c.name,
+            ts: c.ts,
+            at: c.at,
+            note: c.note,
+            kind: 'coming',
+            text: comingSentence(c.name, c.at, st.now)
           });
         });
         items.sort(function (a, b) { return a.ts - b.ts; });
@@ -770,6 +895,7 @@ body{
       try {
         while (voiceOn && queue.length) {
           var item = queue.shift();
+          if (item.kind === 'coming') await chime();   // «오늘 갈게요» 예정은 «딩동» 먼저
           showNow(item);
           addHistory(item);
           await speakQueued(item.text);
@@ -828,6 +954,7 @@ body{
       els.btnVoice.classList.add('on');
       els.btnVoice.setAttribute('aria-pressed', 'true');
       snapshotAllSeen();                 // 켜는 순간 이미 시트에 있던 태그는 안내하지 않음
+      primeChime();                      // 클릭(사용자 동작) 안에서 «딩동» AudioContext 를 미리 깨워 둠
       requestWakeLock();
       // 버튼 클릭 안에서 바로 speak → 브라우저 자동재생 해제 + 짧은 시작 인사
       try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}

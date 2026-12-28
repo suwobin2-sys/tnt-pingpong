@@ -45,6 +45,19 @@
        · 3분 안 다시 찍음(중복) → 진동 [40,40,40] 만, 소리는 내지 않음
        · 브라우저 자동재생이 막으면 audio.play() 거부를 조용히 삼키고(콘솔 오류 없음)
          완료 카드에 작은 «🔊 소리 듣기» 버튼을 띄워, 누르면 그 자리에서 재생
+   - «🙋 오늘 갈게요» · «곧 올 회원 N명» · 알림 배너·«딩동» (2026-12-28):
+       · #status «지금 운동 중인 회원» 바로 아래 «🙋 오늘 갈게요» 버튼 → 입력 시트
+           시간 선택: 곧 출발 · 30분 뒤 · 1시간 뒤 · 직접 시간 선택(시:분)  /  한마디(비워도 됨, 최대 40자)
+           이미 오늘 남긴 예정이 있으면 그 값으로 시트가 열리고 «바꾸기 저장» · «예정 취소» 버튼이 보임
+       · 저장: 서버 모드 action=coming (GET name·at(예정시각 ms)·note) · 취소: action=comingCancel
+           state 응답의 coming([{id,name,at,note,ts}])을 SERVER.coming 에 담고, 없으면(구버전 서버) 빈 배열
+           데모 모드(?demo=1)는 이 브라우저 localStorage(TNT_COMING)에 같은 모양으로 저장
+       · «곧 올 회원» 자동 제외 3가지: ① 그 회원이 오늘 태그를 찍으면 ② 자정이 지나 어제 예정이 되면
+           ③ 본인이 취소하면 — activeComing() 이 매번 계산하고 서버 state.coming 도 같은 기준으로 걸러 줌
+       · 안 본 예정 알림: localStorage TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각)
+           앱을 다시 열 때 · 30초 자동 갱신 때 · 화면을 새로고침할 때 처음 보는 예정(내 것 제외)이 있으면
+           화면 맨 위 배너(«홍길동 님이 30분 뒤에 온다고 남겼어요!» + «곧 올 회원 N명») + «딩동» 2음 차임벨(Web Audio)
+           브라우저가 자동재생을 막으면 첫 터치(pointerdown·touchstart·keydown) 순간 울림 · 본인 예정은 조용히 «본 것» 처리
    ========================================================================= */
 (function () {
   'use strict';
@@ -55,6 +68,13 @@
   var DEDUPE_MS = 3 * 60 * 1000;                // 3분 안에 다시 찍으면 «방금 한 태그»로 보고 무시
   var UNDO_MS = 3 * 60 * 1000;                  // «방금 한 것 취소»는 3분 안에만
   var MAX_NOTICE = 3;
+
+  // 2026-12-28: «🙋 오늘 갈게요(곧 올 회원)» 저장 키 · 한마디 최대 40자
+  var LS_COMING = 'TNT_COMING';                       // 데모 모드 전용 로컬 예정 [{id,name,at,note,ts}]
+  var LS_COMING_SEEN_TS = 'TNT_COMING_SEEN_TS';       // 마지막으로 확인한 예정 남긴시각(ms) — lastSeenComingTs
+  var LS_COMING_SEEN_IDS = 'TNT_COMING_SEEN_IDS';     // 이미 알림을 띄운(본) 예정 id 목록 (JSON 배열 · 최대 80개)
+  var COMING_NOTE_MAX = 40;
+  var COMING_SEEN_MAX = 80;
 
   // 2026-12-28: 현황 헤더 «🔗 공유» 버튼 — 늘 같은 탁구장 앱 대표 주소만 공유
   //  (지금 주소에 붙은 ?tag=1 · ?reg=1 · ?demo=1 같은 파라미터는 절대 섞지 않음)
@@ -67,7 +87,7 @@
   //  · 앱이 켜질 때 action=state 를 불러와 회원·태그를 서버 값으로 쓰고,
   //    서버가 안 되면(네트워크·실패·?demo=1) 데모 모드로 돌아가 화면에 «데모» 표시
   var API_URL = 'https://script.google.com/macros/s/AKfycbwU0QKGJd5ET0tKPam6HzY9s-y8sgb2OqsbLKhrDFKPT75Lb2znO_Y8JkPOzgakbQ3nTQ/exec';
-  var SERVER = { mode: 'demo', loading: true, members: [], tags: {}, now: 0 };   // mode: 'demo' | 'server'
+  var SERVER = { mode: 'demo', loading: true, members: [], tags: {}, coming: [], now: 0 };   // mode: 'demo' | 'server' · coming: «곧 올 회원» 예정(2026-12-28)
   var lastSyncedAt = 0;   // 마지막으로 구글 시트(state)를 받아 적용한 시각(ms) — #st-updated «HH:MM:SS 업데이트됨» 표시용 (2026-12-27)
   var statusRefreshing = false;   // «↻ 새로고침» 실행 중(중복 클릭 막기) (2026-12-27)
   var DEMO_FORCE = /(?:^|[?&])demo=1(?:&|$)/.test(location.search || '');
@@ -153,7 +173,8 @@
   var rankSel = { period: 'month', crit: 'count' };
   var histTab = 'day';       // 내 출석 기록 기간 탭: 'day' | 'week' | 'month' | 'year' (기본 일별)
   var histFrom = 'tag';      // 내 출석 기록에서 «돌아가기»로 갈 화면: 'tag' | 'status'
-  var openCards = {};        // 카드 명단 펼침 상태 (all · current · left)
+  // 2026-12-28: 카드 명단 펼침 상태 — all · left 는 기본 접힘, current(«지금 운동 중인 회원» 명단)는 기본 펼침
+  var openCards = { current: true };
   var noticePaused = false;  // 공지 전광판 멈춤 (두 화면 공용)
   var lastRoute = null;
   var toastTimer = null;
@@ -163,6 +184,18 @@
   var soundBlocked = false;  // 자동재생이 막혀 «🔊 소리 듣기» 버튼을 띄울지 (2026-12-25)
   var lastSoundType = null;  // 이번 태그에서 낼 소리 종류 — 'in' | 'out' | null(중복·없음)
   var openedFromRegQr = false; // 1번(주황) 등록용 QR(?reg=1)로 열렸는지 (2026-12-27)
+  // 2026-12-28: «오늘 갈게요» 시트 · «곧 올 회원» 알림 배너 · «딩동»
+  var comingSel = null;        // 시트에서 고른 시간 방식: 'now' | '30' | '60' | 'pick' | null
+  var comingBusy = false;      // 저장/취소 서버 응답을 기다리는 중 (버튼 잠금)
+  var comingOpener = null;     // 시트를 연 버튼 (닫으면 초점을 돌려놓음)
+  var comingBannerTimer = null; // 배너 자동 숨김 타이머(9초)
+  var lastComingAlert = null;  // 검수용: 마지막으로 띄운 알림 { ids, text, at }
+  var lastSeenComingTs = Number(storeGet(LS_COMING_SEEN_TS) || 0) || 0;   // 마지막으로 확인한 예정 남긴시각(ms)
+  var dingWanted = false;      // «딩동» 을 아직 못 울려 첫 터치를 기다리는 중
+  var dingPlayed = 0;          // 검수용: 실제로 «딩동» 을 울린 횟수
+  var dingLastAt = 0;          // 검수용: 마지막 «딩동» 시각(ms)
+  var dingCtx = null;          // Web Audio AudioContext (한 번 만들면 재사용)
+  var dingGest = null;         // 첫 터치를 기다리는 리스너 묶음
 
   function loadMe() {
     var raw = storeGet(LS_ME);
@@ -232,6 +265,7 @@
     SERVER.mode = 'server';
     rebuildForServer();
     setNoticesFromItems(normalizeNoticeItems(data.notices));   // «공지» 시트 → 전광판 (최신순 최대 3줄)
+    SERVER.coming = normalizeComing(data.coming);              // 2026-12-28: «곧 올 회원» 예정 — 구버전 서버엔 없어도 [] 로
   }
   // 앱이 켜질 때 action=state 한 번 — 성공하면 서버 모드, 실패(또는 8초 넘김)면 데모 모드
   function loadServerState(done) {
@@ -330,6 +364,466 @@
     measureTickers();
     var mg = $('#admin-manage');
     if (mg && !mg.hidden) renderAdminList();
+  }
+
+  // ---------------------------------------------------------------- «오늘 갈게요» (곧 올 회원) — 2026-12-28
+  //  · 서버 모드: action=state 의 coming([{id,name,at,note,ts}]) · 저장 action=coming · 취소 action=comingCancel
+  //  · 데모 모드: 이 브라우저 localStorage(TNT_COMING)에 같은 모양으로 저장
+  //  · «곧 올 회원» 자동 제외 3가지: ① 그 회원이 오늘 태그를 찍으면 ② 자정이 지나 어제 예정이 되면 ③ 본인이 취소하면
+  //  · 안 본 예정 알림: TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각) — 다시 열 때·30초 갱신 때 배너+«딩동»
+  function normalizeComing(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    list.forEach(function (c) {
+      if (!c || typeof c !== 'object') return;
+      var name = String(c.name == null ? '' : c.name).trim().slice(0, 20);
+      var at = Number(c.at);
+      var ts = Number(c.ts);
+      if (!name || !isFinite(at) || at <= 0) return;
+      var id = String(c.id == null ? '' : c.id).trim() || (name + '|' + at);
+      out.push({
+        id: id, name: name, at: at,
+        note: String(c.note == null ? '' : c.note).replace(/\s+/g, ' ').trim().slice(0, COMING_NOTE_MAX),
+        ts: (isFinite(ts) && ts > 0) ? ts : at
+      });
+    });
+    return out;
+  }
+  function loadDemoComing() {
+    var raw = storeGet(LS_COMING);
+    if (!raw) return [];
+    try { return normalizeComing(JSON.parse(raw)); } catch (e) { return []; }
+  }
+  function saveDemoComing(rows) { storeSet(LS_COMING, JSON.stringify(normalizeComing(rows))); }
+
+  // 지금 «곧 올 회원»으로 보여 줄 예정 — 오늘 것 · 오늘 이미 태그한 회원은 제외 · 도착 예정 시간 순
+  function activeComing(now) {
+    now = now || Date.now();
+    var today = dayKey(now);
+    var src = (SERVER.mode === 'server') ? SERVER.coming : loadDemoComing();
+    var out = [];
+    (src || []).forEach(function (c) {
+      if (!c || !c.name || !(c.at > 0)) return;
+      if (dayKey(c.at) !== today) return;                 // ② 자정이 지나면 자동 제외 (어제 예정)
+      var mem = BY_NAME[c.name];
+      var key = mem ? mem.key : ((SERVER.mode === 'server' ? 'srv:' : 'demo:') + c.name);
+      if (tagsOn(key, today).length > 0) return;          // ① 오늘 이미 태그한 회원은 자동 제외
+      out.push(c);
+    });
+    out.sort(function (a, b) { return (a.at - b.at) || (a.ts - b.ts) || a.name.localeCompare(b.name, 'ko'); });
+    return out;
+  }
+  function myComingEntry(now) {
+    if (!me) return null;
+    var list = activeComing(now);
+    for (var i = 0; i < list.length; i++) if (list[i].name === me.name) return list[i];
+    return null;
+  }
+  // «곧» · «30분 뒤» · «1시간 뒤» · «1시간 30분 뒤» — 예정 시각까지 남은 시간
+  function comingRel(at, now) {
+    var diff = at - (now || Date.now());
+    if (diff < 5 * 60000) return '곧';                   // 5분 미만(지난 시각 포함)은 «곧»
+    var mins = Math.round(diff / 60000);
+    if (mins < 60) return mins + '분 뒤';
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return (m < 5) ? (h + '시간 뒤') : (h + '시간 ' + m + '분 뒤');
+  }
+  // 알림 문장: «홍길동 님이 30분 뒤에 온다고 남겼어요!» (bang=false 면 마침표 — 카운터 TTS 용)
+  function comingSentence(name, at, now, bang) {
+    var rel = comingRel(at, now);
+    return name + ' 님이 ' + (rel === '곧' ? '곧' : (rel + '에')) + ' 온다고 남겼어요' + (bang ? '!' : '.');
+  }
+
+  // ---- 안 본 예정 알림 기록 (localStorage) — ids: 이미 알림을 띄운 예정 id · ts: 마지막으로 확인한 남긴시각
+  function loadComingSeen() {
+    var map = {};
+    try {
+      var arr = JSON.parse(storeGet(LS_COMING_SEEN_IDS) || '[]');
+      if (Array.isArray(arr)) arr.forEach(function (id) { if (typeof id === 'string' && id) map[id] = true; });
+    } catch (e) { map = {}; }
+    return map;
+  }
+  function saveComingSeen(addEntries, allActive) {
+    var map = loadComingSeen();
+    (addEntries || []).forEach(function (c) { if (c && c.id) map[c.id] = true; });
+    var arr = Object.keys(map);
+    if (arr.length > COMING_SEEN_MAX) arr = arr.slice(arr.length - COMING_SEEN_MAX);
+    storeSet(LS_COMING_SEEN_IDS, JSON.stringify(arr));
+    var ts = Number(storeGet(LS_COMING_SEEN_TS) || 0) || 0;
+    (allActive || []).concat(addEntries || []).forEach(function (c) { if (c && c.ts > ts) ts = c.ts; });
+    lastSeenComingTs = ts;                                // 마지막으로 확인한 예정 남긴시각(ms)
+    storeSet(LS_COMING_SEEN_TS, String(ts));
+  }
+
+  // 처음 보는(안 본) 예정이 있으면 맨 위 배너 + «딩동» — 본인 예정은 울리지 않고 «본 것»으로만 표시
+  function evaluateComingAlerts() {
+    var now = Date.now();
+    var list = activeComing(now);
+    if (!list.length) return;
+    var seen = loadComingSeen();
+    var fresh = [], own = [];
+    list.forEach(function (c) {
+      if (seen[c.id]) return;
+      if (me && c.name === me.name) { own.push(c); return; }
+      fresh.push(c);
+    });
+    if (!fresh.length && !own.length) return;
+    saveComingSeen(fresh.concat(own), list);
+    if (!fresh.length) return;
+    showComingBanner(fresh, list.length, now);
+    triggerDingDong();
+  }
+  function showComingBanner(fresh, total, now) {
+    var el = $('#coming-banner');
+    if (!el) return;
+    var c0 = fresh[0];
+    var text = comingSentence(c0.name, c0.at, now, true);
+    if (fresh.length > 1) text += ' 외 ' + (fresh.length - 1) + '명';
+    $('#coming-banner-text').textContent = text;
+    $('#coming-banner-badge').textContent = '곧 올 회원 ' + total + '명';
+    el.hidden = true;                                    // 다시 띄워 슬라이드 애니메이션이 처음부터 돌게
+    void el.offsetWidth;
+    el.hidden = false;
+    lastComingAlert = { ids: fresh.map(function (c) { return c.id; }), text: text, at: now };
+    if (comingBannerTimer) clearTimeout(comingBannerTimer);
+    comingBannerTimer = setTimeout(function () { hideComingBanner(); }, 9000);
+  }
+  function hideComingBanner() {
+    var el = $('#coming-banner');
+    if (el) el.hidden = true;
+    if (comingBannerTimer) { clearTimeout(comingBannerTimer); comingBannerTimer = null; }
+  }
+
+  // ---- «딩동» 2음 차임벨 (Web Audio API — 외부 mp3 없이) ---------------
+  //  · 딩(987.77Hz) → 동(783.99Hz) 두 음을 살짝 겹쳐 재생 (옥타브 위 배음을 살짝 섞어 종소리 느낌)
+  //  · 브라우저가 자동재생을 막으면(ctx.state !== 'running') dingWanted=true 로 두고
+  //    첫 터치(pointerdown·touchstart·keydown)에 한 번만 울리도록 리스너를 건다
+  function getDingCtx() {
+    if (dingCtx) return dingCtx;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try { dingCtx = new AC(); } catch (e) { dingCtx = null; }
+    return dingCtx;
+  }
+  function chimeNow(ctx) {
+    try {
+      var t0 = ctx.currentTime + 0.02;
+      [[987.77, 0, 0.5, 0.26], [783.99, 0.34, 0.85, 0.30]].forEach(function (n) {   // [Hz, 시작(초), 길이(초), 볼륨]
+        var osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n[0], t0 + n[1]);
+        g.gain.setValueAtTime(0.0001, t0 + n[1]);
+        g.gain.exponentialRampToValueAtTime(n[3], t0 + n[1] + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(t0 + n[1]); osc.stop(t0 + n[1] + n[2] + 0.05);
+      });
+      [[1975.53, 0, 0.22, 0.05], [1567.98, 0.34, 0.3, 0.05]].forEach(function (n) {
+        var o2 = ctx.createOscillator(), g2 = ctx.createGain();
+        o2.type = 'triangle';
+        o2.frequency.setValueAtTime(n[0], t0 + n[1]);
+        g2.gain.setValueAtTime(0.0001, t0 + n[1]);
+        g2.gain.exponentialRampToValueAtTime(n[3], t0 + n[1] + 0.015);
+        g2.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+        o2.connect(g2); g2.connect(ctx.destination);
+        o2.start(t0 + n[1]); o2.stop(t0 + n[1] + n[2] + 0.05);
+      });
+    } catch (e) { /* 소리를 못 내도 알림 배너는 그대로 */ }
+  }
+  function playDingOnce() {
+    if (!dingWanted) return;
+    var ctx = getDingCtx();
+    if (!ctx) { dingWanted = false; dingPlayed++; dingLastAt = Date.now(); return; }   // Web Audio 미지원
+    dingWanted = false;
+    disarmDingGesture();
+    dingPlayed++;
+    dingLastAt = Date.now();
+    chimeNow(ctx);
+  }
+  function tryFlushDing() {
+    if (!dingWanted) return false;
+    var ctx = getDingCtx();
+    if (!ctx) { playDingOnce(); return true; }
+    if (ctx.state === 'running') { playDingOnce(); return true; }
+    try {                                                 // 아직 잠들어 있으면 깨워 본다 (사용자 터치 안이면 바로 풀림)
+      var p = ctx.resume();
+      if (p && typeof p.then === 'function') {
+        p.then(function () { if (dingWanted && ctx.state === 'running') playDingOnce(); }, function () {});
+      }
+    } catch (e) { /* resume 실패 → 터치를 계속 기다림 */ }
+    if (ctx.state === 'running') { playDingOnce(); return true; }
+    armDingGesture();
+    return false;
+  }
+  function armDingGesture() {
+    if (dingGest) return;
+    var h = function () { disarmDingGesture(); tryFlushDing(); };
+    dingGest = { h: h };
+    document.addEventListener('pointerdown', h, true);
+    document.addEventListener('touchstart', h, true);
+    document.addEventListener('keydown', h, true);
+  }
+  function disarmDingGesture() {
+    if (!dingGest) return;
+    document.removeEventListener('pointerdown', dingGest.h, true);
+    document.removeEventListener('touchstart', dingGest.h, true);
+    document.removeEventListener('keydown', dingGest.h, true);
+    dingGest = null;
+  }
+  function triggerDingDong() {
+    dingWanted = true;
+    tryFlushDing();
+  }
+
+  // ---- «오늘 갈게요» 입력 시트 열기/닫기 · 저장 · 취소 --------------------------
+  function onComingBtnClick() {
+    if (!me) {
+      showToast('이름과 비밀번호 4자리로 시작하면 «오늘 갈게요»를 남길 수 있어요');
+      go('start');
+      return;
+    }
+    if (tagsOn(me.key, dayKey(Date.now())).length > 0) {
+      showToast('오늘은 이미 출석을 찍으셨어요. «곧 올 회원»은 아직 안 오신 분들을 위한 거예요');
+      return;
+    }
+    openComingSheet();
+  }
+  function setComingChip(mode) {
+    comingSel = mode;
+    $all('.ctimechip').forEach(function (c) {
+      var on = c.getAttribute('data-cmode') === mode;
+      c.classList.toggle('sel', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var pick = $('#coming-pickrow');
+    if (pick) pick.hidden = mode !== 'pick';
+    updateComingForm();
+  }
+  function openComingSheet() {
+    if (!me) return;
+    closingAdminIfAny();
+    closingDetailIfAny();
+    comingOpener = document.activeElement;
+    comingBusy = false;
+    var mine = myComingEntry();
+    var msg = $('#coming-msg'); if (msg) msg.hidden = true;
+    var note = $('#coming-note');
+    note.value = mine ? mine.note : '';
+    $('#coming-time').value = mine ? hm(mine.at) : '';
+    $('#coming-cancel').hidden = !mine;
+    $('#coming-cancel').disabled = false;
+    $('#coming-title').textContent = mine ? '🙋 오늘 갈게요 · 바꾸기' : '🙋 오늘 갈게요';
+    $('#coming-save').textContent = mine ? '바꾸기 저장' : '저장';
+    $('#coming-lead').textContent = mine
+      ? (hm(mine.at) + '에 오신다고 남기셨어요. 시간이나 한마디를 바꾸거나 취소할 수 있어요.')
+      : '몇 시쯤 오실지 골라 주세요. «지금 현황»의 곧 올 회원과 카운터 음성으로 알려 드려요.';
+    comingSel = null;
+    $all('.ctimechip').forEach(function (c) { c.classList.remove('sel'); c.setAttribute('aria-pressed', 'false'); });
+    $('#coming-pickrow').hidden = true;
+    if (mine) setComingChip('pick'); else updateComingForm();
+    updateComingNoteCount();
+    $('#coming-backdrop').hidden = false;
+  }
+  function closingAdminIfAny() { if (!$('#admin-backdrop').hidden) closeAdmin(); }
+  function closingDetailIfAny() { if (!$('#detail-backdrop').hidden) closeDetail(); }
+  function closeComingSheet() {
+    var bd = $('#coming-backdrop');
+    if (!bd || bd.hidden) return;
+    bd.hidden = true;
+    comingSel = null;
+    comingBusy = false;
+    var cbtn = $('#coming-cancel'); if (cbtn) cbtn.disabled = false;
+    if (comingOpener && comingOpener.focus) { try { comingOpener.focus(); } catch (e) {} }
+    comingOpener = null;
+  }
+  // 고른 시간 → 예정 시각(ms). 안 골랐거나 직접 시간이 비면 NaN
+  function comingAtFromForm() {
+    var now = Date.now();
+    if (comingSel === 'now') return now;
+    if (comingSel === '30') return now + 30 * 60000;
+    if (comingSel === '60') return now + 60 * 60000;
+    if (comingSel === 'pick') {
+      var v = String($('#coming-time').value || '').trim();
+      var m = /^(\d{2}):(\d{2})/.exec(v);                 // "HH:MM" 또는 "HH:MM:SS"
+      if (!m) return NaN;
+      return kstTs(dayKey(now), m[1] + ':' + m[2]);
+    }
+    return NaN;
+  }
+  function updateComingForm() {
+    var save = $('#coming-save'), pv = $('#coming-preview');
+    if (!save || !pv) return;
+    if (!comingSel) { save.disabled = true; pv.textContent = '시간을 골라 주세요'; return; }
+    var at = comingAtFromForm();
+    if (!isFinite(at)) { save.disabled = true; pv.textContent = '몇 시에 오실지 시:분으로 넣어 주세요'; return; }
+    var now = Date.now();
+    if (at < now - 60000) {
+      save.disabled = true;
+      pv.textContent = '지금보다 늦은 시간을 골라 주세요 (지금 ' + hm(now) + ')';
+      return;
+    }
+    save.disabled = !!comingBusy;
+    var rel = comingRel(at, now);
+    pv.textContent = hm(at) + (rel === '곧' ? '에 바로' : ' (' + rel + ')') + ' 온다고 남겨요';
+  }
+  function updateComingNoteCount() {
+    var el = $('#coming-note'), c = $('#coming-notecount');
+    if (el && c) c.textContent = String(el.value || '').length + '/' + COMING_NOTE_MAX;
+  }
+  function onComingNoteInput() {
+    var el = $('#coming-note');
+    if (el.value.length > COMING_NOTE_MAX) el.value = el.value.slice(0, COMING_NOTE_MAX);
+    updateComingNoteCount();
+  }
+  function onComingSave() {
+    if (comingBusy || !me) return;
+    var msg = $('#coming-msg'); msg.hidden = true;
+    var at = comingAtFromForm();
+    if (!isFinite(at)) {
+      msg.textContent = comingSel === 'pick' ? '몇 시에 오실지 시:분으로 넣어 주세요.' : '언제 오실지 먼저 골라 주세요.';
+      msg.hidden = false; return;
+    }
+    var now = Date.now();
+    if (dayKey(at) !== dayKey(now)) { msg.textContent = '오늘 안의 시간만 고를 수 있어요.'; msg.hidden = false; return; }
+    if (at < now - 60000) { msg.textContent = '지금보다 늦은 시간을 골라 주세요 (지금 ' + hm(now) + ').'; msg.hidden = false; return; }
+    var note = String($('#coming-note').value || '').replace(/\s+/g, ' ').trim().slice(0, COMING_NOTE_MAX);
+    comingBusy = true;
+    updateComingForm();
+    function fail(text) {
+      comingBusy = false;
+      updateComingForm();
+      msg.textContent = text; msg.hidden = false;
+    }
+    if (SERVER.mode === 'server') {
+      apiGet('coming', { name: me.name, at: at, note: note }).then(function (res) {
+        if (!res || !res.ok) {
+          var err = res && res.error;
+          if (err === 'when_past') return fail('지금보다 늦은 시간을 골라 주세요 (지금 ' + hm(Date.now()) + ').');
+          if (err === 'when_invalid') return fail('오늘 안의 시간만 고를 수 있어요.');
+          if (err === 'already_tagged') return fail('오늘은 이미 출석을 찍으셨어요. «곧 올 회원»은 아직 안 오신 분들을 위한 거예요.');
+          if (err === 'not_member') return fail('회원 정보를 찾지 못했어요. «내 출석 화면»에서 이름과 비밀번호 4자리로 다시 들어와 주세요.');
+          if (err === 'unknown_action') return fail('지금 서버가 «오늘 갈게요»를 아직 준비하지 못했어요. 잠시 뒤 다시 해 주세요.');
+          return fail('«오늘 갈게요»를 저장하지 못했어요. 잠시 뒤 다시 해 주세요.');
+        }
+        finishComingSaved(res.item, res.coming, at);
+      }, function () { fail('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.'); });
+      return;
+    }
+    // 데모 모드: 이 브라우저 저장소에 오늘 1줄만 유지 (다시 저장하면 그 줄을 바꿈)
+    var rows = loadDemoComing();
+    var nowMs = Date.now();
+    var item = { id: 'c' + nowMs.toString(36) + '-' + Math.floor(Math.random() * 1679616).toString(36), name: me.name, at: at, note: note, ts: nowMs };
+    var today = dayKey(nowMs), found = false;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].name === me.name && dayKey(rows[i].at) === today) { rows[i] = item; found = true; }
+    }
+    if (!found) rows.push(item);
+    saveDemoComing(rows);
+    finishComingSaved(item, null, at);
+  }
+  function finishComingSaved(item, comingList, at) {
+    var normItem = item ? normalizeComing([item])[0] : null;
+    if (comingList) {
+      SERVER.coming = normalizeComing(comingList);
+    } else if (normItem) {
+      // 응답에 coming 이 없을 때(구버전 서버 응답 등)는 지금 목록에 직접 반영
+      var arr = (SERVER.coming || []).slice();
+      var today = dayKey(normItem.at), replaced = false;
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i].name === normItem.name && dayKey(arr[i].at) === today) { arr[i] = normItem; replaced = true; }
+      }
+      if (!replaced) arr.push(normItem);
+      SERVER.coming = arr;
+    }
+    if (normItem) saveComingSeen([normItem], activeComing());   // 본인이 방금 남긴 예정 → 자기에게는 «딩동» 안 울림
+    comingBusy = false;
+    closeComingSheet();
+    if (lastRoute === 'status') renderStatus(); else renderCurrent();
+    showToast('오늘 ' + hm(at) + '에 간다고 남겼어요!');
+  }
+  function doCancelComing(fromSheet) {
+    if (comingBusy || !me) return;
+    comingBusy = true;
+    var msg = $('#coming-msg'); if (msg) msg.hidden = true;
+    var cbtn = $('#coming-cancel'); if (cbtn) cbtn.disabled = true;
+    var sbtn = $('#coming-save'); if (sbtn) sbtn.disabled = true;
+    function fail(text) {
+      comingBusy = false;
+      if (cbtn) cbtn.disabled = false;
+      if (fromSheet) { updateComingForm(); msg.textContent = text; msg.hidden = false; }
+      else { renderCurrent(); showToast(text); }
+    }
+    function done(comingList) {
+      if (Array.isArray(comingList)) SERVER.coming = normalizeComing(comingList);
+      else if (SERVER.mode === 'server') {
+        var today = dayKey(Date.now());
+        SERVER.coming = (SERVER.coming || []).filter(function (c) { return !(c.name === me.name && dayKey(c.at) === today); });
+      }
+      comingBusy = false;
+      if (cbtn) cbtn.disabled = false;
+      closeComingSheet();
+      if (lastRoute === 'status') renderStatus(); else renderCurrent();
+      showToast('오늘 갈게요 예정을 취소했어요');
+    }
+    if (SERVER.mode === 'server') {
+      apiGet('comingCancel', { name: me.name }).then(function (res) {
+        if (!res || !res.ok) {
+          return fail(res && res.error === 'unknown_action'
+            ? '지금 서버가 «오늘 갈게요»를 아직 준비하지 못했어요. 잠시 뒤 다시 해 주세요.'
+            : '예정을 취소하지 못했어요. 잠시 뒤 다시 해 주세요.');
+        }
+        done(res.coming);
+      }, function () { fail('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.'); });
+      return;
+    }
+    var today2 = dayKey(Date.now());
+    saveDemoComing(loadDemoComing().filter(function (c) { return !(c.name === me.name && dayKey(c.at) === today2); }));
+    done(null);
+  }
+  function onComingListClick(e) {
+    var btn = e.target.closest ? e.target.closest('.cact') : null;
+    if (!btn || !me) return;
+    var act = btn.getAttribute('data-cact');
+    if (act === 'edit') { openComingSheet(); return; }
+    if (act === 'cancel') doCancelComing(false);
+  }
+  // 현황 «곧 올 회원» 목록 그리기 — renderStatus() 끝에서 부른다
+  function renderComing(now) {
+    now = now || Date.now();
+    var list = activeComing(now);
+    var mine = null;
+    if (me) {
+      for (var i = 0; i < list.length; i++) if (list[i].name === me.name) { mine = list[i]; break; }
+    }
+    $('#coming-count').textContent = list.length;
+    $('#coming-sub').textContent = list.length ? '도착 예정 시간 순' : '아직 없어요';
+    var label = $('#btn-coming-label');
+    if (label) label.textContent = mine ? '내 예정 바꾸기' : '오늘 갈게요';
+    var box = $('#coming-list');
+    if (!list.length) {
+      box.innerHTML = '<div class="cempty">위 «🙋 오늘 갈게요»를 누르면 여기에 표시됩니다</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (c) {
+      var isMe = !!(me && c.name === me.name);
+      return '<div class="citem' + (isMe ? ' mine' : '') + '" data-name="' + esc(c.name) + '">' +
+        '<span class="cdot" aria-hidden="true"></span>' +
+        '<div class="cmain">' +
+          '<div class="crow">' +
+            '<span class="cname">' + esc(c.name) + '</span>' +
+            (isMe ? '<span class="me-em">나</span>' : '') +
+            '<span class="cat">' + esc(hm(c.at)) + '</span>' +
+            '<span class="crel">' + esc(comingRel(c.at, now)) + '</span>' +
+          '</div>' +
+          (c.note ? '<div class="cnote">' + esc(c.note) + '</div>' : '') +
+          '<div class="cts">' + esc(hm(c.ts)) + ' 남김</div>' +
+          (isMe ? '<div class="cacts">' +
+            '<button type="button" class="cact" data-cact="edit">바꾸기</button>' +
+            '<button type="button" class="cact cact-cancel" data-cact="cancel">취소</button>' +
+          '</div>' : '') +
+        '</div>' +
+      '</div>';
+    }).join('');
   }
 
   // ---------------------------------------------------------------- 출석 계산 (태그 «짝» 규칙)
@@ -832,6 +1326,7 @@
     else if (lastRoute === 'rank') renderRank();
     else if (lastRoute === 'history') renderHistory();
     else if (lastRoute === 'start') renderStart();
+    evaluateComingAlerts();     // 2026-12-28: 갱신 때마다 처음 보는 «곧 올 회원» 예정이 있으면 배너·«딩동»
   }
 
   // ---------------------------------------------------------------- 화면 1 : 처음 시작
@@ -1069,15 +1564,23 @@
     $('#st-sort').textContent = '도착 시간 순 · ' + p.current.length + '명';
 
     renderCardList('list-all', 'all', p);
-    renderCardList('list-current', 'current', p);
     renderCardList('list-left', 'left', p);
-    ['all', 'current', 'left'].forEach(function (k) {
+    ['all', 'left'].forEach(function (k) {
       var btn = $('.statcard[data-card="' + k + '"]');
       var list = $('#list-' + k);
       var open = !!openCards[k];
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       list.hidden = !open;
     });
+    // 2026-12-28: «지금 운동 중인 회원» 명단 — «지금 운동 중» 카드 바로 아래 기본 펼침 아코디언
+    //   · 카드(onStatcardsClick)와 제목 줄(onCurrentHeadClick)이 openCards.current 하나를 같이 여닫음
+    //   · 접힘: 카드·제목 줄 aria-expanded="false" · 제목 줄 화살표 ▸ · 명단(#st-pills) 숨김
+    //   · 펼침: aria-expanded="true" · ▾ · 명단 표시 (30초 자동 갱신·↻ 새로고침도 이 값을 그대로 읽어 유지)
+    var curOpen = openCards.current !== false;
+    $('.statcard[data-card="current"]').setAttribute('aria-expanded', curOpen ? 'true' : 'false');
+    $('#btn-current-head').setAttribute('aria-expanded', curOpen ? 'true' : 'false');
+    $('#st-pills').hidden = !curOpen;
+    $('#cur-chev').textContent = curOpen ? '▾' : '▸';
 
     $('#st-pills').innerHTML = p.current.map(function (r) {
       return '<button type="button" class="pill" data-key="' + esc(r.key) + '">' +
@@ -1091,6 +1594,8 @@
     }).join('');
 
     $('#st-today').innerHTML = '오늘 탁구장에 온 회원은 모두 <b>' + p.total + '명</b> (지금 ' + p.current.length + '명 + 다녀간 ' + p.left.length + '명)';
+
+    renderComing(now);      // 2026-12-28: «🙋 오늘 갈게요» 버튼 상태 + «곧 올 회원 N명» 목록
   }
 
   function renderCardList(id, kind, p) {
@@ -1099,12 +1604,8 @@
       el.innerHTML = '<div class="namegrid">' + allMembers().map(function (m) {
         return '<span>' + esc(m.name) + (m.isMe ? ' <em class="me-em">나</em>' : '') + '</span>';
       }).join('') + '</div>';
-    } else if (kind === 'current') {
-      el.innerHTML = '<ul>' + p.current.map(function (r) {
-        return '<li><span class="li-name">' + esc(r.name) + (r.isMe ? ' <em class="me-em">나</em>' : '') + '</span>' +
-          '<span class="li-meta">' + esc(r.arrivedAt) + ' 도착</span></li>';
-      }).join('') + '</ul>';
     } else {
+      // 2026-12-28: «지금 운동 중» 카드 안의 간단 명단(#list-current)은 «지금 운동 중인 회원» 명단(#st-pills)과 중복이라 삭제 — 이 함수는 all · left 만 그림
       el.innerHTML = '<ul>' + p.left.map(function (r) {
         var meta = (r.arrivedAt || '-') + ' ~ ' + (r.leftAt || '-') + (r.count > 1 ? ' · ' + r.count + '회' : '');
         return '<li><span class="li-name">' + esc(r.name) + (r.isMe ? ' <em class="me-em">나</em>' : '') + '</span>' +
@@ -1118,6 +1619,12 @@
     if (!card) return;
     var k = card.getAttribute('data-card');
     openCards[k] = !openCards[k];
+    renderStatus();
+  }
+
+  // 2026-12-28: «지금 운동 중인 회원» 아코디언 제목 줄 — «지금 운동 중» 카드와 같은 상태(openCards.current)를 여닫음
+  function onCurrentHeadClick() {
+    openCards.current = !(openCards.current !== false);
     renderStatus();
   }
 
@@ -1994,11 +2501,35 @@
     $('#btn-to-status').addEventListener('click', function () { go('status'); });
 
     $('.statcards').addEventListener('click', onStatcardsClick);
+    $('#btn-current-head').addEventListener('click', onCurrentHeadClick);   // 2026-12-28: «지금 운동 중인 회원» 아코디언 제목 줄
     $('#st-pills').addEventListener('click', onPillsClick);
     $('#btn-status-refresh').addEventListener('click', onStatusRefreshClick);   // 2026-12-27: «↻ 새로고침»
     $('#btn-to-rank').addEventListener('click', function () { go('rank'); });
     $('#btn-to-tag').addEventListener('click', function () { go('tag'); });
     $('#btn-share-app').addEventListener('click', onShareBtnClick);   // 2026-12-28: 현황 헤더 «🔗 공유»
+
+    // 2026-12-28: «🙋 오늘 갈게요» — 현황 버튼 · 입력 시트 · 목록의 «바꾸기·취소» · 알림 배너
+    $('#btn-coming').addEventListener('click', onComingBtnClick);
+    $('#coming-backdrop').addEventListener('click', function (e) { if (e.target === this) closeComingSheet(); });
+    $('#coming-close').addEventListener('click', closeComingSheet);
+    $('#coming-save').addEventListener('click', onComingSave);
+    $('#coming-cancel').addEventListener('click', function () { doCancelComing(true); });
+    $('#coming-note').addEventListener('input', onComingNoteInput);
+    $('#coming-note').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); if (!comingBusy) onComingSave(); }
+    });
+    $('#coming-time').addEventListener('input', updateComingForm);
+    $('#coming-time').addEventListener('change', updateComingForm);
+    $all('.ctimechip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        var mode = c.getAttribute('data-cmode');
+        if (mode === 'pick' && !$('#coming-time').value) $('#coming-time').value = hm(Date.now() + 30 * 60000);
+        setComingChip(mode);
+      });
+    });
+    $('#coming-list').addEventListener('click', onComingListClick);
+    $('#coming-banner-main').addEventListener('click', function () { hideComingBanner(); go('status'); });
+    $('#coming-banner-close').addEventListener('click', hideComingBanner);
 
     $('#screen-rank').addEventListener('click', onRankClick);
     $('#btn-rank-status').addEventListener('click', function () { go('status'); });
@@ -2047,6 +2578,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (!$('#admin-confirm').hidden) { closeAdminConfirm(); return; }   // 확인 창이 먼저 닫힘
+        closeComingSheet();
         closeAdmin();
         closeDetail();
       }
@@ -2103,6 +2635,7 @@
       }
       applyTickerState();
       measureTickers();
+      evaluateComingAlerts(); // 2026-12-28: 앱을 다시 열었을 때 안 본 «곧 올 회원» 예정이 있으면 배너·«딩동»
     }
     loadServerState(boot);
 
@@ -2149,8 +2682,19 @@
     tagsOf: function (member, day) { return tagsOn(memberKey(member), day || dayKey(Date.now())); },
     canUndo: function () { return !!(me && canUndo(me.key, Date.now())); },
     rankRows: rankRows,
+    // 2026-12-28: «오늘 갈게요» · «곧 올 회원» · 알림 배너/«딩동» 검수용
+    coming: function () { return JSON.parse(JSON.stringify(activeComing())); },
+    myComing: function () { var c = myComingEntry(); return c ? JSON.parse(JSON.stringify(c)) : null; },
+    comingSeen: function () { return { ts: lastSeenComingTs, ids: Object.keys(loadComingSeen()) }; },
+    lastComingAlert: function () { return lastComingAlert ? JSON.parse(JSON.stringify(lastComingAlert)) : null; },
+    ding: function () { return { played: dingPlayed, lastAt: dingLastAt, pending: dingWanted, ctxState: dingCtx ? dingCtx.state : null }; },
+    comingRel: comingRel,
+    comingSentence: comingSentence,
+    openComing: openComingSheet,
+    closeComing: closeComingSheet,
     reset: function () {
       storeRemove(LS_ME); storeRemove(LS_TAGS); storeRemove(LS_NOTICE); storeRemove(LS_STATE_OLD);
+      storeRemove(LS_COMING); storeRemove(LS_COMING_SEEN_TS); storeRemove(LS_COMING_SEEN_IDS);
       location.hash = '#start';
       location.reload();
     }

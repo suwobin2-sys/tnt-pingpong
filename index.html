@@ -20,6 +20,20 @@
   <!-- 공용 장부를 처음 불러오는 동안 잠깐 보이는 안내 (서버 응답이 오면 사라짐) -->
   <div class="bootload" id="bootload" role="status" aria-live="polite"><span class="bl-ball" aria-hidden="true"></span>불러오는 중…</div>
 
+  <!-- ================= 2026-12-28: «곧 올 회원» 안 본 예정 알림 배너 =================
+       앱을 다시 열었거나 30초 자동 갱신에서 처음 보는 «오늘 갈게요» 예정이 오면 화면 맨 위에 고정 표시(9초 뒤 자동 숨김)
+       · 누르면 «지금 현황»(#status)으로 이동 · «✕» 로 닫음 · 같은 알림은 localStorage(TNT_COMING_SEEN_IDS)로 한 번만 -->
+  <div class="coming-banner" id="coming-banner" role="alert" aria-live="assertive" hidden>
+    <button type="button" class="cb-main" id="coming-banner-main">
+      <span class="cb-ico" aria-hidden="true">🔔</span>
+      <span class="cb-body">
+        <span class="cb-text" id="coming-banner-text"></span>
+        <span class="cb-badge" id="coming-banner-badge"></span>
+      </span>
+    </button>
+    <button type="button" class="cb-close" id="coming-banner-close" aria-label="알림 닫기">✕</button>
+  </div>
+
   <!-- ================= 화면 1 : 처음 시작 (#start) ================= -->
   <section class="screen" id="screen-start" data-route="start" hidden>
     <header class="appbar">
@@ -182,8 +196,9 @@
         </div>
       </div>
 
+      <!-- 2026-12-28: 카드 순서 교체 — 전체 회원 → 다녀간 회원(data-card="left") → 지금 운동 중(data-card="current") -->
       <div class="statcards">
-        <div class="statblock">
+        <div class="statblock" data-block="all">
           <button type="button" class="statcard" data-card="all" aria-expanded="false" aria-controls="list-all">
             <span class="ico" style="background:#E4F3F1" aria-hidden="true">
               <svg viewBox="0 0 64 64"><circle cx="24" cy="22" r="11" fill="#0C7C76"/><path d="M4 54c0-11 9-18 20-18s20 7 20 18" fill="#0C7C76"/><circle cx="46" cy="26" r="9" fill="#7CC4BE"/><path d="M34 54c0-9 6-15 14-15s12 6 12 15" fill="#7CC4BE"/></svg>
@@ -195,32 +210,7 @@
           <div class="cardlist" id="list-all" hidden></div>
         </div>
 
-        <div class="statblock">
-          <button type="button" class="statcard hot" data-card="current" aria-expanded="false" aria-controls="list-current">
-            <span class="ico" style="background:#FFE7D1" aria-hidden="true">
-              <!-- 탁구 치는 애니메이션 (2026-12-25): 탁구채가 까딱까딱, 주황·흰 공이 통통 튐 (app.css .ico-tt) -->
-              <svg class="icoanim ico-tt" viewBox="0 0 64 64">
-                <rect x="3" y="56" width="58" height="4.5" rx="2.25" fill="#F2B98F"/>
-                <g class="tt-spark"><path d="M17 11 l-3 -5 M11 18 l-6 -1 M10 27 l-6 2" stroke="#FFB24D" stroke-width="3" stroke-linecap="round" fill="none"/></g>
-                <g class="tt-paddle">
-                  <path d="M30 31 L16 47" stroke="#8E2F06" stroke-width="9" stroke-linecap="round"/>
-                  <circle cx="40" cy="21" r="16" fill="#C8450C"/>
-                  <path d="M32.5 17 a10.5 10.5 0 0 1 12 -4" stroke="#FFD9BC" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"/>
-                </g>
-                <g class="tt-ball">
-                  <circle cx="14" cy="43" r="7" fill="#FF8A1E" stroke="#FFFFFF" stroke-width="1.6"/>
-                  <circle cx="11.8" cy="40.3" r="2.4" fill="#FFFFFF" opacity=".92"/>
-                </g>
-              </svg>
-            </span>
-            <span class="txt"><span class="lab">지금 운동 중</span><span class="sub">지금 탁구장에 계신 분</span></span>
-            <span class="val"><span class="n" id="st-current">4</span><span class="u">명</span></span>
-            <span class="more">명단<span class="chev" aria-hidden="true">›</span></span>
-          </button>
-          <div class="cardlist" id="list-current" hidden></div>
-        </div>
-
-        <div class="statblock">
+        <div class="statblock" data-block="left">
           <button type="button" class="statcard" data-card="left" aria-expanded="false" aria-controls="list-left">
             <span class="ico" style="background:#F1ECFA" aria-hidden="true">
               <!-- 샤워 중 애니메이션 (2026-12-25): 샤워 헤드에서 파랑·보라 물방울이 톡톡 (app.css .ico-shower) -->
@@ -242,12 +232,60 @@
           </button>
           <div class="cardlist" id="list-left" hidden></div>
         </div>
+
+        <div class="statblock statblock-current" data-block="current">
+          <!-- aria-expanded="true" — «지금 운동 중인 회원» 명단(#st-pills)은 화면 초기 로드 때 기본 펼침 -->
+          <button type="button" class="statcard hot" data-card="current" aria-expanded="true" aria-controls="st-pills">
+            <span class="ico" style="background:#FFE7D1" aria-hidden="true">
+              <!-- 탁구 치는 애니메이션 (2026-12-25): 탁구채가 까딱까딱, 주황·흰 공이 통통 튐 (app.css .ico-tt) -->
+              <svg class="icoanim ico-tt" viewBox="0 0 64 64">
+                <rect x="3" y="56" width="58" height="4.5" rx="2.25" fill="#F2B98F"/>
+                <g class="tt-spark"><path d="M17 11 l-3 -5 M11 18 l-6 -1 M10 27 l-6 2" stroke="#FFB24D" stroke-width="3" stroke-linecap="round" fill="none"/></g>
+                <g class="tt-paddle">
+                  <path d="M30 31 L16 47" stroke="#8E2F06" stroke-width="9" stroke-linecap="round"/>
+                  <circle cx="40" cy="21" r="16" fill="#C8450C"/>
+                  <path d="M32.5 17 a10.5 10.5 0 0 1 12 -4" stroke="#FFD9BC" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"/>
+                </g>
+                <g class="tt-ball">
+                  <circle cx="14" cy="43" r="7" fill="#FF8A1E" stroke="#FFFFFF" stroke-width="1.6"/>
+                  <circle cx="11.8" cy="40.3" r="2.4" fill="#FFFFFF" opacity=".92"/>
+                </g>
+              </svg>
+            </span>
+            <span class="txt"><span class="lab">지금 운동 중</span><span class="sub">지금 탁구장에 계신 분</span></span>
+            <span class="val"><span class="n" id="st-current">4</span><span class="u">명</span></span>
+            <span class="more">명단<span class="chev" aria-hidden="true">›</span></span>
+          </button>
+          <!-- 2026-12-28: «지금 운동 중인 회원» 명단 — «지금 운동 중» 카드 바로 아래 기본 펼침 아코디언
+               · 카드 또는 이 제목 줄(#btn-current-head) 어느 쪽을 눌러도 접힘(▸)/펼침(▾) 전환
+               · 기존 카드 안의 간단 명단(#list-current)은 이 명단과 중복되어 삭제 — 명단은 #st-pills 하나만 -->
+          <div class="curacc" id="curacc">
+            <button type="button" class="sechead curhead" id="btn-current-head" aria-expanded="true" aria-controls="st-pills">
+              <span class="t">지금 운동 중인 회원</span>
+              <span class="s"><span id="st-sort">도착 시간 순 · 4명</span><span class="curchev" id="cur-chev" aria-hidden="true">▾</span></span>
+            </button>
+            <div class="pills" id="st-pills"></div>
+          </div>
+        </div>
       </div>
 
       <div class="hint"><span class="pin" aria-hidden="true">👆</span> 카드를 누르면 명단이 펼쳐집니다</div>
 
-      <div class="sechead"><span class="t">지금 운동 중인 회원</span><span class="s" id="st-sort">도착 시간 순 · 4명</span></div>
-      <div class="pills" id="st-pills"></div>
+      <!-- 2026-12-28: «🙋 오늘 갈게요» 버튼 + «곧 올 회원 N명» 목록 (지금 운동 중인 회원 바로 아래)
+           · 회원마다 이름 · 예정 시각 · 한마디 · 남긴 시각 표시
+           · 오늘 이미 태그한 회원 · 자정이 지난 어제 예정 · 취소한 예정은 app.js activeComing() 이 자동 제외 -->
+      <section class="comingbox" id="coming-box" aria-label="오늘 갈게요">
+        <button type="button" class="comingbtn" id="btn-coming">
+          <span class="cb-emoji" aria-hidden="true">🙋</span>
+          <span id="btn-coming-label">오늘 갈게요</span>
+          <span class="chev" aria-hidden="true">›</span>
+        </button>
+        <div class="cominghead">
+          <span class="t">곧 올 회원 <b id="coming-count">0</b>명</span>
+          <span class="s" id="coming-sub">아직 없어요</span>
+        </div>
+        <div class="cominglist" id="coming-list"></div>
+      </section>
 
       <div class="todaynote" id="st-today">오늘 탁구장에 온 회원은 모두 <b>10명</b> (지금 4명 + 다녀간 6명)</div>
 
@@ -384,6 +422,39 @@
         <div><dt>이번 달 횟수</dt><dd id="detail-month">-</dd></div>
       </dl>
       <button type="button" class="sheet-ok" id="detail-ok">확인</button>
+    </div>
+  </div>
+
+  <!-- ================= 2026-12-28: «🙋 오늘 갈게요» 입력 시트 =================
+       시간 선택 4개: 곧 출발 · 30분 뒤 · 1시간 뒤 · 직접 시간 선택(시:분)
+       한마디(비워도 됨 · 최대 40자) · 이미 남긴 예정이 있으면 그 값으로 채워지고 «예정 취소» 버튼이 보임 -->
+  <div class="sheet-backdrop" id="coming-backdrop" hidden>
+    <div class="sheet coming-sheet" role="dialog" aria-modal="true" aria-labelledby="coming-title">
+      <div class="sheet-head">
+        <span id="coming-title">🙋 오늘 갈게요</span>
+        <button type="button" class="sheet-close" id="coming-close" aria-label="닫기">✕</button>
+      </div>
+      <p class="coming-lead" id="coming-lead">몇 시쯤 오실지 골라 주세요. «지금 현황»의 곧 올 회원과 카운터 음성으로 알려 드려요.</p>
+
+      <div class="csec"><span>언제 오세요?</span></div>
+      <div class="ctimechips" role="group" aria-label="예정 시각">
+        <button type="button" class="ctimechip" data-cmode="now" aria-pressed="false">곧 출발</button>
+        <button type="button" class="ctimechip" data-cmode="30" aria-pressed="false">30분 뒤</button>
+        <button type="button" class="ctimechip" data-cmode="60" aria-pressed="false">1시간 뒤</button>
+        <button type="button" class="ctimechip" data-cmode="pick" aria-pressed="false">직접 시간 선택</button>
+      </div>
+      <div class="cpickrow" id="coming-pickrow" hidden>
+        <label class="cpicklab" for="coming-time">몇 시에 오세요?</label>
+        <input class="input cpickinput" id="coming-time" type="time" step="60" aria-label="예정 시각 직접 선택">
+      </div>
+
+      <div class="csec"><label for="coming-note">한마디 <span class="copt">(비워도 돼요 · 최대 40자)</span></label><span class="coming-count" id="coming-notecount">0/40</span></div>
+      <input class="input" id="coming-note" type="text" maxlength="40" autocomplete="off" placeholder="예) 단식 같이 쳐요!" enterkeyhint="done">
+      <p class="form-msg" id="coming-msg" role="alert" hidden></p>
+      <p class="coming-preview" id="coming-preview">시간을 골라 주세요</p>
+
+      <button type="button" class="sheet-ok" id="coming-save" disabled>저장</button>
+      <button type="button" class="coming-cancelbtn" id="coming-cancel" hidden>예정 취소</button>
     </div>
   </div>
 
