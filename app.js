@@ -45,8 +45,9 @@
        · 3분 안 다시 찍음(중복) → 진동 [40,40,40] 만, 소리는 내지 않음
        · 브라우저 자동재생이 막으면 audio.play() 거부를 조용히 삼키고(콘솔 오류 없음)
          완료 카드에 작은 «🔊 소리 듣기» 버튼을 띄워, 누르면 그 자리에서 재생
-   - «🙋 오늘 갈게요» · «곧 올 회원 N명» · 알림 배너·«딩동» (2026-12-28):
-       · #status «지금 운동 중인 회원» 바로 아래 «🙋 오늘 갈게요» 버튼 → 입력 시트
+   - «🙋 오늘 갈게요» · «곧 올 회원» 카드 · 알림 배너·«딩동» (2026-12-28 · v14):
+       · #status 카드 4개(① 전체 회원 → ② 다녀간 회원 → ③ 지금 운동 중 → ④ 곧 올 회원) 맨 밑에 «🙋 오늘 갈게요» 버튼 → 입력 시트
+       · ③·④ 카드는 기본 펼침(aria-expanded="true") — 카드를 누르면 아래 명단(#st-pills · #coming-list)이 접힘/펼침
            시간 선택: 곧 출발 · 30분 뒤 · 1시간 뒤 · 직접 시간 선택(시:분)  /  한마디(비워도 됨, 최대 40자)
            이미 오늘 남긴 예정이 있으면 그 값으로 시트가 열리고 «바꾸기 저장» · «예정 취소» 버튼이 보임
        · 저장: 서버 모드 action=coming (GET name·at(예정시각 ms)·note) · 취소: action=comingCancel
@@ -176,8 +177,8 @@
   var rankSel = { period: 'month', crit: 'count' };
   var histTab = 'day';       // 내 출석 기록 기간 탭: 'day' | 'week' | 'month' | 'year' (기본 일별)
   var histFrom = 'tag';      // 내 출석 기록에서 «돌아가기»로 갈 화면: 'tag' | 'status'
-  // 2026-12-28: 카드 명단 펼침 상태 — all · left 는 기본 접힘, current(«지금 운동 중인 회원» 명단)는 기본 펼침
-  var openCards = { current: true };
+  // 2026-12-28 v14: 카드 명단 펼침 상태 — all · left 는 기본 접힘, current(지금 운동 중 명단)·coming(곧 올 회원 명단)은 기본 펼침
+  var openCards = { current: true, coming: true };
   var noticePaused = false;  // 공지 전광판 멈춤 (두 화면 공용)
   var lastRoute = null;
   var toastTimer = null;
@@ -812,13 +813,12 @@
     if (me) {
       for (var i = 0; i < list.length; i++) if (list[i].name === me.name) { mine = list[i]; break; }
     }
-    $('#coming-count').textContent = list.length;
-    $('#coming-sub').textContent = list.length ? '도착 예정 시간 순' : '아직 없어요';
+    $('#coming-count').textContent = list.length;   // 2026-12-28 v14: 4번째 «곧 올 회원» 카드 숫자
     var label = $('#btn-coming-label');
     if (label) label.textContent = mine ? '내 예정 바꾸기' : '오늘 갈게요';
     var box = $('#coming-list');
     if (!list.length) {
-      box.innerHTML = '<div class="cempty">위 «🙋 오늘 갈게요»를 누르면 여기에 표시됩니다</div>';
+      box.innerHTML = '<div class="cempty">아래 «🙋 오늘 갈게요»를 누르면 여기에 표시됩니다</div>';   // 2026-12-28 v14: 버튼이 명단 아래(맨 밑)로 이동
       return;
     }
     box.innerHTML = list.map(function (c) {
@@ -1578,7 +1578,6 @@
     $('#st-left').textContent = p.left.length;
 
     $('#st-updated').textContent = updatedText(now);
-    $('#st-sort').textContent = '도착 시간 순 · ' + p.current.length + '명';
 
     renderCardList('list-all', 'all', p);
     renderCardList('list-left', 'left', p);
@@ -1589,15 +1588,18 @@
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       list.hidden = !open;
     });
-    // 2026-12-28: «지금 운동 중인 회원» 명단 — «지금 운동 중» 카드 바로 아래 기본 펼침 아코디언
-    //   · 카드(onStatcardsClick)와 제목 줄(onCurrentHeadClick)이 openCards.current 하나를 같이 여닫음
-    //   · 접힘: 카드·제목 줄 aria-expanded="false" · 제목 줄 화살표 ▸ · 명단(#st-pills) 숨김
-    //   · 펼침: aria-expanded="true" · ▾ · 명단 표시 (30초 자동 갱신·↻ 새로고침도 이 값을 그대로 읽어 유지)
+    // 2026-12-28 v14: «지금 운동 중» 카드 바로 아래 명단(#st-pills) — 기본 펼침 아코디언
+    //   · 중복 제목 줄(«지금 운동 중인 회원» · #btn-current-head)은 삭제 — 카드(onStatcardsClick) 하나만 여닫음
+    //   · 접힘: 카드 aria-expanded="false" · «명단 ›» 화살표 접힘 · 명단(#st-pills) 숨김
+    //   · 펼침: aria-expanded="true" · 명단 표시 (30초 자동 갱신·↻ 새로고침도 이 값을 그대로 읽어 유지)
     var curOpen = openCards.current !== false;
     $('.statcard[data-card="current"]').setAttribute('aria-expanded', curOpen ? 'true' : 'false');
-    $('#btn-current-head').setAttribute('aria-expanded', curOpen ? 'true' : 'false');
     $('#st-pills').hidden = !curOpen;
-    $('#cur-chev').textContent = curOpen ? '▾' : '▸';
+
+    // 2026-12-28 v14: «곧 올 회원» — 4번째 카드(기본 펼침 아코디언) · 카드 아래 명단(#coming-list)은 아래 renderComing() 이 그림
+    var comOpen = openCards.coming !== false;
+    $('.statcard[data-card="coming"]').setAttribute('aria-expanded', comOpen ? 'true' : 'false');
+    $('#coming-list').hidden = !comOpen;
 
     $('#st-pills').innerHTML = p.current.map(function (r) {
       return '<button type="button" class="pill" data-key="' + esc(r.key) + '">' +
@@ -1622,7 +1624,7 @@
         return '<span>' + esc(m.name) + (m.isMe ? ' <em class="me-em">나</em>' : '') + '</span>';
       }).join('') + '</div>';
     } else {
-      // 2026-12-28: «지금 운동 중» 카드 안의 간단 명단(#list-current)은 «지금 운동 중인 회원» 명단(#st-pills)과 중복이라 삭제 — 이 함수는 all · left 만 그림
+      // 2026-12-28: «지금 운동 중» 카드 안의 간단 명단(#list-current)은 명단(#st-pills)과 중복이라 삭제 — 이 함수는 all · left 만 그림
       el.innerHTML = '<ul>' + p.left.map(function (r) {
         var meta = (r.arrivedAt || '-') + ' ~ ' + (r.leftAt || '-') + (r.count > 1 ? ' · ' + r.count + '회' : '');
         return '<li><span class="li-name">' + esc(r.name) + (r.isMe ? ' <em class="me-em">나</em>' : '') + '</span>' +
@@ -1636,12 +1638,6 @@
     if (!card) return;
     var k = card.getAttribute('data-card');
     openCards[k] = !openCards[k];
-    renderStatus();
-  }
-
-  // 2026-12-28: «지금 운동 중인 회원» 아코디언 제목 줄 — «지금 운동 중» 카드와 같은 상태(openCards.current)를 여닫음
-  function onCurrentHeadClick() {
-    openCards.current = !(openCards.current !== false);
     renderStatus();
   }
 
@@ -2517,8 +2513,7 @@
     $('#btn-sound').addEventListener('click', onSoundBtnClick);
     $('#btn-to-status').addEventListener('click', function () { go('status'); });
 
-    $('.statcards').addEventListener('click', onStatcardsClick);
-    $('#btn-current-head').addEventListener('click', onCurrentHeadClick);   // 2026-12-28: «지금 운동 중인 회원» 아코디언 제목 줄
+    $('.statcards').addEventListener('click', onStatcardsClick);   // 2026-12-28 v14: 4개 카드(전체·다녀간·지금 운동 중·곧 올 회원) 모두 이 한 곳에서 토글
     $('#st-pills').addEventListener('click', onPillsClick);
     $('#btn-status-refresh').addEventListener('click', onStatusRefreshClick);   // 2026-12-27: «↻ 새로고침»
     $('#btn-to-rank').addEventListener('click', function () { go('rank'); });

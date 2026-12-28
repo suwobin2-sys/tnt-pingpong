@@ -196,7 +196,7 @@
         </div>
       </div>
 
-      <!-- 2026-12-28: 카드 순서 교체 — 전체 회원 → 다녀간 회원(data-card="left") → 지금 운동 중(data-card="current") -->
+      <!-- 2026-12-28 v14: 카드 4개 — ① 전체 회원(접힘) → ② 다녀간 회원(접힘) → ③ 지금 운동 중(기본 펼침) → ④ 곧 올 회원(기본 펼침) -->
       <div class="statcards">
         <div class="statblock" data-block="all">
           <button type="button" class="statcard" data-card="all" aria-expanded="false" aria-controls="list-all">
@@ -256,23 +256,31 @@
             <span class="val"><span class="n" id="st-current">4</span><span class="u">명</span></span>
             <span class="more">명단<span class="chev" aria-hidden="true">›</span></span>
           </button>
-          <!-- 2026-12-28: «지금 운동 중인 회원» 명단 — «지금 운동 중» 카드 바로 아래 기본 펼침 아코디언
-               · 카드 또는 이 제목 줄(#btn-current-head) 어느 쪽을 눌러도 접힘(▸)/펼침(▾) 전환
-               · 기존 카드 안의 간단 명단(#list-current)은 이 명단과 중복되어 삭제 — 명단은 #st-pills 하나만 -->
-          <div class="curacc" id="curacc">
-            <button type="button" class="sechead curhead" id="btn-current-head" aria-expanded="true" aria-controls="st-pills">
-              <span class="t">지금 운동 중인 회원</span>
-              <span class="s"><span id="st-sort">도착 시간 순 · 4명</span><span class="curchev" id="cur-chev" aria-hidden="true">▾</span></span>
-            </button>
-            <div class="pills" id="st-pills"></div>
-          </div>
+          <!-- 2026-12-28 v14: «지금 운동 중인 회원» 중복 제목 줄(#btn-current-head · #curacc) 삭제 — «지금 운동 중» 카드 바로 아래에 명단(#st-pills)만 이어서 표시
+               · 카드(.statcard[data-card="current"])를 누르면 접힘/펼침 (기본 펼침 · aria-expanded="true") -->
+          <div class="pills" id="st-pills"></div>
+        </div>
+
+        <!-- 2026-12-28 v14: «곧 올 회원» — 위 3개와 똑같은 4번째 .statcard 박스 카드 · 기본 펼침(aria-expanded="true")
+             · 카드 바로 아래 기존 «곧 올 회원» 명단(#coming-list)이 기본 표시 · 카드를 누르면 접힘/펼침 -->
+        <div class="statblock" data-block="coming">
+          <button type="button" class="statcard" data-card="coming" aria-expanded="true" aria-controls="coming-list">
+            <span class="ico" style="background:#FFF1D6" aria-hidden="true">
+              <!-- 곧 올 회원 — 시계 + 오시는 선 (정적 아이콘) -->
+              <svg viewBox="0 0 64 64"><path d="M5 16 H17 M2 27 H13" stroke="#F0A63A" stroke-width="4.4" stroke-linecap="round" fill="none"/><circle cx="36" cy="33" r="22" fill="#F0A63A"/><circle cx="36" cy="33" r="15.5" fill="#FFFFFF"/><path d="M36 24 V33 L43 37.5" stroke="#B5650A" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+            </span>
+            <span class="txt"><span class="lab">곧 올 회원</span><span class="sub">오늘 온다고 남긴 분</span></span>
+            <span class="val"><span class="n" id="coming-count">0</span><span class="u">명</span></span>
+            <span class="more">명단<span class="chev" aria-hidden="true">›</span></span>
+          </button>
+          <div class="cominglist" id="coming-list"></div>
         </div>
       </div>
 
       <div class="hint"><span class="pin" aria-hidden="true">👆</span> 카드를 누르면 명단이 펼쳐집니다</div>
 
-      <!-- 2026-12-28: «🙋 오늘 갈게요» 버튼 + «곧 올 회원 N명» 목록 (지금 운동 중인 회원 바로 아래)
-           · 회원마다 이름 · 예정 시각 · 한마디 · 남긴 시각 표시
+      <!-- 2026-12-28 v14: «🙋 오늘 갈게요» — 4개 카드 맨 밑(마지막 메뉴) · 녹색 바탕 + 사람 아이콘 그대로
+           · 회원마다 이름 · 예정 시각 · 한마디 · 남긴 시각은 4번째 «곧 올 회원» 카드 아래 #coming-list 에 표시
            · 오늘 이미 태그한 회원 · 자정이 지난 어제 예정 · 취소한 예정은 app.js activeComing() 이 자동 제외 -->
       <section class="comingbox" id="coming-box" aria-label="오늘 갈게요">
         <button type="button" class="comingbtn" id="btn-coming">
@@ -280,11 +288,6 @@
           <span id="btn-coming-label">오늘 갈게요</span>
           <span class="chev" aria-hidden="true">›</span>
         </button>
-        <div class="cominghead">
-          <span class="t">곧 올 회원 <b id="coming-count">0</b>명</span>
-          <span class="s" id="coming-sub">아직 없어요</span>
-        </div>
-        <div class="cominglist" id="coming-list"></div>
       </section>
 
       <div class="todaynote" id="st-today">오늘 탁구장에 온 회원은 모두 <b>10명</b> (지금 4명 + 다녀간 6명)</div>

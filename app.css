@@ -697,11 +697,6 @@ input { font: inherit; letter-spacing: inherit; }
 .comingbtn .cb-emoji { font-size: 19px; line-height: 1; }
 .comingbtn .chev { font-size: 20px; line-height: 1; margin-top: -2px; opacity: .85; }
 
-.cominghead { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 2px 8px; gap: 8px; }
-.cominghead .t { font-size: 21px; font-weight: 900; letter-spacing: -0.03em; color: var(--ink); white-space: nowrap; }
-.cominghead .t b { color: var(--teal-text); font-weight: 900; }
-.cominghead .s { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-
 .cominglist { display: flex; flex-direction: column; gap: 7px; }
 .cempty {
   font-size: 13px; font-weight: 600; color: var(--muted); text-align: center; line-height: 1.45;
@@ -799,32 +794,16 @@ input { font: inherit; letter-spacing: inherit; }
 .coming-cancelbtn:active { transform: translateY(1px); }
 @media (max-width: 374px) {
   /* 360px 좁은 폰 보정 */
-  .cominghead .t { font-size: 19px; }
   .comingbtn { font-size: 16px; height: 46px; }
   .citem .cname, .citem .cat { font-size: 16px; }
   .cpickinput { width: 118px; }
 }
 
 /* =========================================================================
-   2026-12-28: «지금 운동 중» 카드 위치 교체 · «지금 운동 중인 회원» 기본 펼침 아코디언
-   - .statcards 순서: 전체 회원 → 다녀간 회원 → 지금 운동 중 (index.html)
-   - «지금 운동 중» 카드 바로 아래 제목 줄(.curhead) + 명단(#st-pills)
-     · 제목 줄을 <button> 으로 바꿔 누르면 접힘(▸)/펼침(▾) — 기존 .sechead 모양 그대로
-     · 카드(.statcard[data-card="current"])를 눌러도 같은 아코디언이 여닫힘
-   - 기존 규칙은 한 줄도 바꾸지 않고 이 파일 끝에만 덧붙임
+   2026-12-28 v14: 카드 4개 정리 — «지금 운동 중인 회원» 중복 제목 줄 삭제 · «곧 올 회원» 4번째 카드 · «오늘 갈게요» 맨 밑
+   - .statcards 순서: ① 전체 회원 → ② 다녀간 회원 → ③ 지금 운동 중 → ④ 곧 올 회원 (index.html)
+   - ③·④ 카드 바로 아래 명단(#st-pills · #coming-list)이 카드와 7px 간격으로 이어짐(다른 카드와 같은 간격)
+   - 중복 제목 줄(.curhead.sechead) 규칙과 옛 «곧 올 회원 N명» 글자 머리(.cominghead) 규칙은 삭제
    ========================================================================= */
-.curhead.sechead {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  width: 100%; margin: 6px 0 2px; padding: 7px 2px 6px;
-  background: none; border: 0; border-radius: 8px;
-  font: inherit; color: inherit; text-align: left; cursor: pointer;
-  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
-}
-.curhead.sechead .s { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; flex: none; }
-.curhead.sechead .curchev {
-  display: inline-block; width: 1em; text-align: center;
-  font-size: 15px; line-height: 1; color: var(--muted);
-}
-.curhead.sechead:active { opacity: .62; }
-.curhead.sechead:focus-visible { outline: 3px solid #FFE08A; outline-offset: 2px; }
-.curacc .pills { margin-top: 2px; }
+.statblock-current .pills { margin-top: 7px; }
+.statblock[data-block="coming"] .cominglist { margin-top: 7px; }
