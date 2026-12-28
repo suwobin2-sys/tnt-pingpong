@@ -405,6 +405,49 @@ input { font: inherit; letter-spacing: inherit; }
 .morelinks .qlink { margin-top: 0; }
 .textlink { font-size: 12.5px; font-weight: 700; color: var(--teal-text); text-decoration: underline; text-underline-offset: 3px; padding: 8px 10px; }
 
+/* 2026-12-28: 현황(#status) 헤더 — «TNT 탁구장» · «🏆 이용 순위» · «📅 내 출석 기록» · «실시간» 한 줄 정렬
+   · 버튼을 아래 .morelinks 에서 헤더 .brand 와 .hright 사이(.hbtns)로 옮김
+   · 헤더 높이(43px)와 다른 화면 .appbar 는 그대로 — 이 화면(#screen-status)에만 적용 */
+#screen-status .appbar { gap: 6px; }
+#screen-status .appbar .hbtns {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+#screen-status .hbtn {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  height: 26px; padding: 0 6px; border-radius: 999px; white-space: nowrap;
+  background: #FFFFFF; border: 1px solid #BFE0DA; color: var(--teal-text);
+  font-size: 11.5px; font-weight: 800; line-height: 1; letter-spacing: -0.02em;
+  box-shadow: 0 3px 8px rgba(20,50,59,.08); touch-action: manipulation;
+}
+/* 손가락 터치 영역은 보이는 알약보다 조금 더 크게 (높이 약 42px) */
+#screen-status .hbtn::before { content: ''; position: absolute; top: -8px; right: -2px; bottom: -8px; left: -2px; border-radius: 999px; }
+#screen-status .hbtn:active { transform: translateY(1px); }
+#screen-status .hbtn .hl-short { display: none; }
+/* «데모» 표시가 뜨는 체험 모드에서만(서버에 못 붙었을 때) 짧은 표기로 넘침 방지 — 실제 서버 모드에는 «데모»가 없음 */
+#screen-status .appbar:has(.modechip:not([hidden])) .hbtn .hl-full { display: none; }
+#screen-status .appbar:has(.modechip:not([hidden])) .hbtn .hl-short { display: inline; }
+@media (max-width: 374px) {
+  /* 360px 좁은 폰: «🏆 순위» · «📅 기록» 짧은 표기 (전체 이름은 aria-label 에 유지) */
+  #screen-status .appbar { gap: 4px; }
+  #screen-status .appbar .hbtns { gap: 3px; }
+  #screen-status .hbtn { padding: 0 5px; font-size: 10.5px; }
+  #screen-status .hbtn .hl-full { display: none; }
+  #screen-status .hbtn .hl-short { display: inline; }
+}
+
+/* 2026-12-28: 현황 헤더 오른쪽 «🔗 공유» — «실시간» 칩 자리. 상단 버튼 2개와 같은 알약형(높이 26px)
+   · .chip 클래스를 붙이지 않아 숨은 관리자(«.hright .chip» 3연타)에 걸리지 않음 */
+#screen-status .hright .sharechip {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  height: 26px; padding: 0 9px; border-radius: 999px; white-space: nowrap;
+  background: #FFFFFF; border: 1px solid #BFE0DA; color: var(--teal-text);
+  font-size: 11.5px; font-weight: 800; line-height: 1; letter-spacing: -0.02em;
+  box-shadow: 0 3px 8px rgba(20,50,59,.08); touch-action: manipulation;
+}
+/* 손가락 터치 영역은 보이는 알약보다 조금 더 크게 (높이 약 42px) */
+#screen-status .hright .sharechip::before { content: ''; position: absolute; top: -8px; right: -2px; bottom: -8px; left: -2px; border-radius: 999px; }
+#screen-status .hright .sharechip:active { transform: translateY(1px); }
+
 /* =========================================================================
    화면 4 : 이용 순위 (#rank)
    ========================================================================= */

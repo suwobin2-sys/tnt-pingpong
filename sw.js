@@ -19,8 +19,10 @@
    - v6 (2026-12-27): speaker.html 등 별도 페이지는 SW가 가로채지 않도록 내비게이션 경로 제한
    - v7 (2026-12-27): 내 출석 기록(#history) 화면 추가 — index.html·app.css·app.js 새 판을 받도록 캐시 이름 올림
    - v8 (2026-12-27): 현황 «HH:MM:SS 업데이트됨» + «↻ 새로고침» 버튼 — index.html·app.css·app.js 새 판을 받도록 캐시 이름 올림
+   - v9 (2026-12-28): 현황 헤더로 «🏆 이용 순위»·«📅 내 출석 기록» 버튼 이동 — index.html·app.css 새 판을 받도록 캐시 이름 올림
+   - v10 (2026-12-28): 현황 헤더 «• 실시간» 칩을 «🔗 공유» 버튼으로 교체 — index.html·app.css·app.js 새 판을 받도록 캐시 이름 올림
    ========================================================================= */
-var CACHE_VERSION = 'tnt-pingpong-v8';
+var CACHE_VERSION = 'tnt-pingpong-v10';
 
 // 캐시에 미리 넣어 둘 핵심 파일 (모두 이 폴더 기준 상대경로)
 var CORE_FILES = [

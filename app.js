@@ -56,6 +56,12 @@
   var UNDO_MS = 3 * 60 * 1000;                  // «방금 한 것 취소»는 3분 안에만
   var MAX_NOTICE = 3;
 
+  // 2026-12-28: 현황 헤더 «🔗 공유» 버튼 — 늘 같은 탁구장 앱 대표 주소만 공유
+  //  (지금 주소에 붙은 ?tag=1 · ?reg=1 · ?demo=1 같은 파라미터는 절대 섞지 않음)
+  var SHARE_URL = 'https://suwobin2-sys.github.io/tnt-pingpong/index.html';
+  var SHARE_TITLE = 'TNT 탁구장';
+  var SHARE_TEXT = 'TNT 탁구장 출석 앱이에요.';
+
   // ---------------------------------------------------------------- 공용 장부 서버 (2026-12-24)
   //  · Apps Script 웹앱(GET ?action=...)이 스프레드시트 «TNT 탁구장 출석부»를 공용 저장소로 씀
   //  · 앱이 켜질 때 action=state 를 불러와 회원·태그를 서버 값으로 쓰고,
@@ -1893,6 +1899,68 @@
     toastTimer = setTimeout(function () { el.hidden = true; toastTimer = null; }, 2600);
   }
 
+  // ---------------------------------------------------------------- 앱 공유 (현황 헤더 «🔗 공유»)
+  //  · 휴대폰(지원 브라우저): navigator.share 시스템 공유 창
+  //    - 사용자가 공유 창을 닫음(AbortError) → 조용히 끝냄(오류 토스트 금지)
+  //    - 그 밖의 실패 → 클립보드 복사로 자동 폴백
+  //  · PC 등 미지원: 주소 복사 → «앱 주소를 복사했어요!» 토스트
+  function onShareBtnClick() {
+    if (typeof navigator.share === 'function') {
+      var p;
+      try {
+        p = navigator.share({ title: SHARE_TITLE, text: SHARE_TEXT, url: SHARE_URL });
+      } catch (e) {
+        copyShareUrl();                      // 동기 오류로 바로 실패 → 복사 폴백
+        return;
+      }
+      if (p && typeof p.then === 'function') {
+        p.then(function () {}, function (err) {
+          if (err && err.name === 'AbortError') return;   // 사용자가 취소 — 조용히 종료
+          copyShareUrl();                    // 그 외 실패 → 복사 폴백
+        });
+      }
+      return;
+    }
+    copyShareUrl();
+  }
+
+  function copyShareUrl() {
+    function done(ok) {
+      showToast(ok ? '앱 주소를 복사했어요!' : '주소를 복사하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        var p = navigator.clipboard.writeText(SHARE_URL);
+        if (p && typeof p.then === 'function') {
+          p.then(function () { done(true); }, function () { done(copyShareUrlTextarea()); });
+          return;
+        }
+      } catch (e) {}
+    }
+    done(copyShareUrlTextarea());
+  }
+
+  // 클립보드 API 가 없거나 실패할 때: 화면 밖 <textarea> 에 담아 execCommand('copy')
+  function copyShareUrlTextarea() {
+    var ta = null;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = SHARE_URL;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '-9999px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      try { ta.setSelectionRange(0, SHARE_URL.length); } catch (e) {}
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      return !!ok;
+    } catch (e) {
+      return false;
+    } finally {
+      if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+    }
+  }
+
   // ---------------------------------------------------------------- 이벤트 묶기
   function bindEvents() {
     $('#start-form').addEventListener('submit', onStartSubmit);
@@ -1930,6 +1998,7 @@
     $('#btn-status-refresh').addEventListener('click', onStatusRefreshClick);   // 2026-12-27: «↻ 새로고침»
     $('#btn-to-rank').addEventListener('click', function () { go('rank'); });
     $('#btn-to-tag').addEventListener('click', function () { go('tag'); });
+    $('#btn-share-app').addEventListener('click', onShareBtnClick);   // 2026-12-28: 현황 헤더 «🔗 공유»
 
     $('#screen-rank').addEventListener('click', onRankClick);
     $('#btn-rank-status').addEventListener('click', function () { go('status'); });

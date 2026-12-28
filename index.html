@@ -159,7 +159,13 @@
         </svg>
         <span class="name"><b>TNT</b> 탁구장</span>
       </div>
-      <span class="hright"><span class="modechip" hidden>데모</span><span class="chip"><span class="live" aria-hidden="true"></span>실시간</span></span>
+      <!-- 2026-12-28: «🏆 이용 순위»·«📅 내 출석 기록» 버튼을 맨 윗줄(TNT 탁구장 ~ 실시간 사이)로 이동 — 버튼 ID 그대로 유지(app.js 클릭 이벤트 보존) -->
+      <div class="hbtns">
+        <button type="button" class="hbtn" id="btn-to-rank" aria-label="이용 순위"><span class="hl-full">🏆 이용 순위</span><span class="hl-short" aria-hidden="true">🏆 순위</span></button>
+        <button type="button" class="hbtn" id="btn-to-history" aria-label="내 출석 기록"><span class="hl-full">📅 내 출석 기록</span><span class="hl-short" aria-hidden="true">📅 기록</span></button>
+      </div>
+      <!-- 2026-12-28: «• 실시간» 칩 자리를 «🔗 공유» 버튼으로 교체 — .chip 클래스를 두지 않아 숨은 관리자 3연타에 걸리지 않음 -->
+      <span class="hright"><span class="modechip" hidden>데모</span><button type="button" class="sharechip" id="btn-share-app" aria-label="탁구장 앱 공유하기">🔗 공유</button></span>
     </header>
 
     <div class="ticker" id="ticker-status" role="button" tabindex="0" aria-label="공지 전광판. 누르면 멈춥니다." aria-pressed="false"></div>
@@ -246,9 +252,7 @@
       <div class="todaynote" id="st-today">오늘 탁구장에 온 회원은 모두 <b>10명</b> (지금 4명 + 다녀간 6명)</div>
 
       <div class="morelinks">
-        <button type="button" class="qlink" id="btn-to-rank"><span>🏆 이용 순위</span><span class="chev" aria-hidden="true">›</span></button>
-        <!-- 2026-12-27: 내 출석 기록(일별·주별·월별·연별) 화면으로 가는 버튼 — 이용 순위 근처, 내 출석 화면으로 위 -->
-        <button type="button" class="qlink" id="btn-to-history"><span>📅 내 출석 기록</span><span class="chev" aria-hidden="true">›</span></button>
+        <!-- 2026-12-28: «🏆 이용 순위»·«📅 내 출석 기록» 두 버튼은 맨 윗줄 헤더(.hbtns)로 이동 — 여기에는 «내 출석 화면으로»만 남김 -->
         <button type="button" class="textlink" id="btn-to-tag">내 출석 화면으로</button>
       </div>
     </div>
