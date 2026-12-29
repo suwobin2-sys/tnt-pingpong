@@ -62,6 +62,11 @@
            앱을 다시 열 때 · 30초 자동 갱신 때 · 화면을 새로고침할 때 처음 보는 예정(내 것 제외)이 있으면
            화면 맨 위 배너(«홍길동 님이 30분 뒤에 온다고 남겼어요!» + «곧 올 회원 N명») + «딩동» 2음 차임벨(Web Audio)
            브라우저가 자동재생을 막으면 첫 터치(pointerdown·touchstart·keydown) 순간 울림 · 본인 예정은 조용히 «본 것» 처리
+   - «📲 홈 화면에 추가» 버튼 2곳 + «홈 화면에 추가하는 법» 3단계 안내 팝업 (2026-12-29 · v15):
+       · #screen-start «시작하기» 아래(#btn-addhome-start) · #screen-status 맨 아래(#btn-addhome-status)
+       · beforeinstallprompt 설치 안내를 잡아 두었으면 누를 때 바로 설치 프롬프트, 없으면 3단계 안내 팝업이 바로 열림
+       · 팝업: 흰 둥근 카드(가운데) — 기본 삼성 인터넷(아이폰·아이패드는 아이폰 안내) · 하단 작은 전환 링크 1줄로 크롬·아이폰 전환
+       · 이미 홈 화면 앱(PWA standalone)으로 열었거나 설치를 마쳤으면 두 버튼 모두 «✅ 이미 추가되어 있어요»
    ========================================================================= */
 (function () {
   'use strict';
@@ -85,6 +90,33 @@
   var SHARE_URL = 'https://suwobin2-sys.github.io/tnt-pingpong/index.html';
   var SHARE_TITLE = 'TNT 탁구장';
   var SHARE_TEXT = 'TNT 탁구장 출석 앱이에요.';
+
+  // 2026-12-29 v15: «📲 홈 화면에 추가» — 두 버튼(#btn-addhome-start · #btn-addhome-status)과 3단계 안내 팝업
+  //  · beforeinstallprompt 설치 안내가 오면 잡아 두었다가 버튼을 누를 때 바로 설치 프롬프트를 띄우고,
+  //    설치 안내가 없으면(또는 실패하면) 그 자리에서 3단계 안내 팝업이 열림
+  //  · 안내 3종: 삼성 인터넷(기본) · 크롬 · 아이폰 — 하단 작은 전환 링크 1줄로 바꿈(아이폰·아이패드는 아이폰 안내 먼저)
+  //  · 이미 홈 화면 앱(PWA standalone)으로 열었거나 설치를 마쳤으면 두 버튼 모두 «✅ 이미 추가되어 있어요»
+  var deferredInstallPrompt = null;   // beforeinstallprompt 이벤트(설치 프롬프트) — 한 번 쓰거나 설치를 마치면 비움
+  var appInstalled = false;           // appinstalled 이벤트를 받았거나 방금 설치를 마친 상태
+  var addHomeGuide = 'samsung';       // 지금 팝업에 보이는 안내: 'samsung' | 'chrome' | 'iphone'
+  var addHomeReturnFocus = null;      // 팝업을 닫을 때 초점을 돌려줄 버튼
+  var ADD_HOME_GUIDES = {
+    samsung: { name: '삼성 인터넷', steps: [
+      [{ t: '아래 오른쪽 끝 ' }, { k: '≡' }, { t: ' 를 누르세요.' }],
+      [{ k: '현재 페이지 추가' }, { t: ' 를 누르세요.' }],
+      [{ k: '홈 화면' }, { t: ' 을 누르면 끝이에요.' }]
+    ] },
+    chrome: { name: '크롬', steps: [
+      [{ t: '오른쪽 위 ' }, { k: '⋮' }, { t: ' 를 누르세요.' }],
+      [{ k: '홈 화면에 추가' }, { t: ' 를 누르세요.' }],
+      [{ k: '추가' }, { t: ' 를 누르면 끝이에요.' }]
+    ] },
+    iphone: { name: '아이폰', steps: [
+      [{ t: '아래 가운데 ' }, { k: '공유 ⬆' }, { t: ' 를 누르세요.' }],
+      [{ k: '홈 화면에 추가' }, { t: ' 를 누르세요.' }],
+      [{ k: '추가' }, { t: ' 를 누르면 끝이에요.' }]
+    ] }
+  };
 
   // ---------------------------------------------------------------- 공용 장부 서버 (2026-12-24)
   //  · Apps Script 웹앱(GET ?action=...)이 스프레드시트 «TNT 탁구장 출석부»를 공용 저장소로 씀
@@ -1352,6 +1384,7 @@
     if (msg) msg.hidden = true;
     var fmsg = $('#find-msg');
     if (fmsg) fmsg.hidden = true;
+    updateAddHomeButtons();   // 2026-12-29 v15: standalone이면 «✅ 이미 추가되어 있어요»
   }
   function startFail(message, el) {
     var msg = $('#start-msg');
@@ -1615,6 +1648,7 @@
     $('#st-today').innerHTML = '오늘 탁구장에 온 회원은 모두 <b>' + p.total + '명</b> (지금 ' + p.current.length + '명 + 다녀간 ' + p.left.length + '명)';
 
     renderComing(now);      // 2026-12-28: «🙋 오늘 갈게요» 버튼 상태 + «곧 올 회원 N명» 목록
+    updateAddHomeButtons(); // 2026-12-29 v15: standalone이면 «✅ 이미 추가되어 있어요»
   }
 
   function renderCardList(id, kind, p) {
@@ -2481,6 +2515,152 @@
     }
   }
 
+  // ---------------------------------------------------------------- 홈 화면에 추가 (2026-12-29 v15)
+  //  · 두 버튼에서 부름: 설치 안내(beforeinstallprompt)가 있으면 바로 설치 프롬프트, 없으면 3단계 안내 팝업
+  //  · 이미 홈 화면 앱(PWA standalone)으로 열었거나 설치를 마쳤으면 «이미 추가되어 있어요» 안내만 띄움
+  function isStandaloneMode() {
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    } catch (e) {}
+    return navigator.standalone === true;
+  }
+  function isIosDevice() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  }
+  function defaultAddHomeGuide() {
+    return isIosDevice() ? 'iphone' : 'samsung';
+  }
+  function isAddedToHome() {
+    return appInstalled || isStandaloneMode();
+  }
+  function updateAddHomeButtons() {
+    var added = isAddedToHome();
+    $all('.addhome-btn').forEach(function (b) {
+      b.classList.toggle('is-added', added);
+      var ico = b.querySelector('.ah-ico');
+      var lab = b.querySelector('.ah-label');
+      if (ico) ico.textContent = added ? '✅' : '📲';
+      if (lab) lab.textContent = added ? '이미 추가되어 있어요' : (b.getAttribute('data-label') || '홈 화면에 추가');
+    });
+  }
+  function renderAddHomeGuide() {
+    var g = ADD_HOME_GUIDES[addHomeGuide] || ADD_HOME_GUIDES.samsung;
+    var brow = $('#ah-browser');
+    if (brow) brow.textContent = g.name;
+    var ol = $('#ah-steps');
+    if (ol) {
+      ol.innerHTML = '';
+      g.steps.forEach(function (parts, i) {
+        var li = document.createElement('li');
+        var num = document.createElement('span');
+        num.className = 'ah-num';
+        num.setAttribute('aria-hidden', 'true');
+        num.textContent = String(i + 1);
+        var tx = document.createElement('span');
+        tx.className = 'ah-steptext';
+        parts.forEach(function (p) {
+          if (p.k) {
+            var k = document.createElement('span');
+            k.className = 'ah-key';
+            k.textContent = p.k;
+            tx.appendChild(k);
+          } else {
+            tx.appendChild(document.createTextNode(p.t));
+          }
+        });
+        li.appendChild(num);
+        li.appendChild(tx);
+        ol.appendChild(li);
+      });
+    }
+    var sw = $('#ah-switch');
+    if (sw) {
+      sw.innerHTML = '';
+      var pre = document.createElement('span');
+      pre.className = 'ah-switch-prefix';
+      pre.textContent = '다른 브라우저 안내:';
+      sw.appendChild(pre);
+      var others = ['samsung', 'chrome', 'iphone'].filter(function (k) { return k !== addHomeGuide; });
+      others.forEach(function (k, idx) {
+        if (idx > 0) {
+          var sep = document.createElement('span');
+          sep.className = 'ah-sep';
+          sep.setAttribute('aria-hidden', 'true');
+          sep.textContent = '·';
+          sw.appendChild(sep);
+        }
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ah-switchlink';
+        b.setAttribute('data-guide', k);
+        b.textContent = ADD_HOME_GUIDES[k].name;
+        sw.appendChild(b);
+      });
+    }
+  }
+  function openAddHomeGuide(guide, trigger) {
+    addHomeGuide = ADD_HOME_GUIDES[guide] ? guide : defaultAddHomeGuide();
+    addHomeReturnFocus = trigger || document.activeElement || null;
+    renderAddHomeGuide();
+    var bd = $('#addhome-backdrop');
+    if (!bd) return;
+    bd.hidden = false;
+    document.body.classList.add('ah-open');
+    var ok = $('#ah-ok');
+    if (ok) { try { ok.focus(); } catch (e) {} }
+  }
+  function closeAddHomeGuide() {
+    var bd = $('#addhome-backdrop');
+    if (!bd || bd.hidden) return;
+    bd.hidden = true;
+    document.body.classList.remove('ah-open');
+    var f = addHomeReturnFocus;
+    addHomeReturnFocus = null;
+    if (f && f.focus && document.body.contains(f)) { try { f.focus(); } catch (e) {} }
+  }
+  function onAddHomeSwitchClick(e) {
+    var b = e.target && e.target.closest ? e.target.closest('.ah-switchlink') : null;
+    if (!b) return;
+    var g = b.getAttribute('data-guide');
+    if (!ADD_HOME_GUIDES[g] || g === addHomeGuide) return;
+    addHomeGuide = g;
+    renderAddHomeGuide();
+    var ok = $('#ah-ok');
+    if (ok) { try { ok.focus(); } catch (er) {} }   // 바뀐 안내를 바로 읽도록 «다 했어요» 버튼으로 초점 이동
+  }
+  function onAddHomeBtnClick(e) {
+    var btn = e && e.currentTarget ? e.currentTarget : null;
+    if (isAddedToHome()) {
+      showToast('이미 홈 화면에 추가되어 있어요');
+      return;
+    }
+    if (deferredInstallPrompt) {
+      var dp = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      var fallback = function () { openAddHomeGuide(defaultAddHomeGuide(), btn); };
+      try {
+        var p = dp.prompt();
+        if (dp.userChoice && typeof dp.userChoice.then === 'function') {
+          dp.userChoice.then(function (choice) {
+            if (choice && choice.outcome === 'accepted') {
+              appInstalled = true;
+              updateAddHomeButtons();
+              closeAddHomeGuide();
+              showToast('홈 화면에 추가했어요');
+            }
+          }, function () {});
+        }
+        if (p && typeof p.then === 'function') p.then(function () {}, fallback);
+      } catch (err) {
+        fallback();
+      }
+      return;
+    }
+    openAddHomeGuide(defaultAddHomeGuide(), btn);
+  }
+
   // ---------------------------------------------------------------- 이벤트 묶기
   function bindEvents() {
     $('#start-form').addEventListener('submit', onStartSubmit);
@@ -2519,6 +2699,25 @@
     $('#btn-to-rank').addEventListener('click', function () { go('rank'); });
     $('#btn-to-tag').addEventListener('click', function () { go('tag'); });
     $('#btn-share-app').addEventListener('click', onShareBtnClick);   // 2026-12-28: 현황 헤더 «🔗 공유»
+
+    // 2026-12-29 v15: «📲 홈 화면에 추가» 두 버튼 · 3단계 안내 팝업 · 설치 프롬프트(beforeinstallprompt)
+    $('#btn-addhome-start').addEventListener('click', onAddHomeBtnClick);
+    $('#btn-addhome-status').addEventListener('click', onAddHomeBtnClick);
+    $('#addhome-backdrop').addEventListener('click', function (e) { if (e.target === this) closeAddHomeGuide(); });
+    $('#ah-close').addEventListener('click', closeAddHomeGuide);
+    $('#ah-ok').addEventListener('click', closeAddHomeGuide);
+    $('#ah-switch').addEventListener('click', onAddHomeSwitchClick);
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();                 // 브라우저 기본 미니 안내 대신 «홈 화면에 추가» 버튼을 누를 때 직접 띄움
+      deferredInstallPrompt = e;
+    });
+    window.addEventListener('appinstalled', function () {
+      appInstalled = true;
+      deferredInstallPrompt = null;
+      closeAddHomeGuide();
+      updateAddHomeButtons();
+      showToast('홈 화면에 추가했어요');
+    });
 
     // 2026-12-28: «🙋 오늘 갈게요» — 현황 버튼 · 입력 시트 · 목록의 «바꾸기·취소» · 알림 배너
     $('#btn-coming').addEventListener('click', onComingBtnClick);
@@ -2589,6 +2788,7 @@
     $('#detail-ok').addEventListener('click', closeDetail);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
+        if (!$('#addhome-backdrop').hidden) { closeAddHomeGuide(); return; }   // 2026-12-29 v15: 홈 화면 추가 안내 팝업
         if (!$('#admin-confirm').hidden) { closeAdminConfirm(); return; }   // 확인 창이 먼저 닫힘
         closeComingSheet();
         closeAdmin();
@@ -2621,6 +2821,16 @@
     if ('serviceWorker' in navigator) {
       try {
         navigator.serviceWorker.register('./sw.js').catch(function () {});
+      } catch (e) {}
+    }
+
+    // 2026-12-29 v15: 이미 홈 화면 앱(PWA standalone)으로 열었는지에 따라 «홈 화면에 추가» 버튼 글자를 바꿈
+    updateAddHomeButtons();
+    if (window.matchMedia) {
+      try {
+        var standaloneMq = window.matchMedia('(display-mode: standalone)');
+        if (standaloneMq.addEventListener) standaloneMq.addEventListener('change', updateAddHomeButtons);
+        else if (standaloneMq.addListener) standaloneMq.addListener(updateAddHomeButtons);
       } catch (e) {}
     }
 
@@ -2704,6 +2914,18 @@
     comingSentence: comingSentence,
     openComing: openComingSheet,
     closeComing: closeComingSheet,
+    // 2026-12-29 v15: «홈 화면에 추가» 검수용
+    addHome: function () {
+      return {
+        guide: addHomeGuide,
+        open: !$('#addhome-backdrop').hidden,
+        added: isAddedToHome(),
+        standalone: isStandaloneMode(),
+        hasPrompt: !!deferredInstallPrompt
+      };
+    },
+    openAddHome: function (guide) { openAddHomeGuide(guide || defaultAddHomeGuide(), null); },
+    closeAddHome: closeAddHomeGuide,
     reset: function () {
       storeRemove(LS_ME); storeRemove(LS_TAGS); storeRemove(LS_NOTICE); storeRemove(LS_STATE_OLD);
       storeRemove(LS_COMING); storeRemove(LS_COMING_SEEN_TS); storeRemove(LS_COMING_SEEN_IDS);

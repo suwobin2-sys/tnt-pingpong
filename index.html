@@ -94,6 +94,11 @@
         <button type="submit" class="cta" id="btn-start">시작하기</button>
       </form>
 
+      <!-- 2026-12-29 v15: «📲 홈 화면에 추가하기» 버튼 — «시작하기» 아래 · 누르면 설치 안내(beforeinstallprompt) 또는 3단계 안내 팝업 -->
+      <button type="button" class="addhome-btn addhome-start" id="btn-addhome-start" data-label="홈 화면에 추가하기">
+        <span class="ah-ico" aria-hidden="true">📲</span><span class="ah-label">홈 화면에 추가하기</span>
+      </button>
+
       <div class="linkline">이미 등록하셨나요? <button type="button" class="link" id="btn-find" aria-expanded="false" aria-controls="find-panel">내 이름 찾기</button></div>
 
       <!-- 기존 회원 찾기(기기 변경·재설치 복구): 이름 + 비밀번호 4자리 -->
@@ -293,6 +298,10 @@
       <div class="todaynote" id="st-today">오늘 탁구장에 온 회원은 모두 <b>10명</b> (지금 4명 + 다녀간 6명)</div>
 
       <div class="morelinks">
+        <!-- 2026-12-29 v15: «📲 홈 화면에 추가» 버튼 — 맨 아래 안내(«내 출석 화면으로») 위 · 누르면 설치 안내 또는 3단계 안내 팝업 -->
+        <button type="button" class="addhome-btn addhome-status" id="btn-addhome-status" data-label="홈 화면에 추가">
+          <span class="ah-ico" aria-hidden="true">📲</span><span class="ah-label">홈 화면에 추가</span>
+        </button>
         <!-- 2026-12-28: «🏆 이용 순위»·«📅 내 출석 기록» 두 버튼은 맨 윗줄 헤더(.hbtns)로 이동 — 여기에는 «내 출석 화면으로»만 남김 -->
         <button type="button" class="textlink" id="btn-to-tag">내 출석 화면으로</button>
       </div>
@@ -517,6 +526,30 @@
             <button type="button" class="admin-cf-btn ok" id="admin-confirm-ok">초기화</button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 2026-12-29 v15: «홈 화면에 추가하는 법» 3단계 안내 팝업 =================
+       여는 곳: 두 버튼(#btn-addhome-start · #btn-addhome-status)
+       · beforeinstallprompt 설치 안내를 잡아 두었으면 그 창을 먼저 띄우고, 없으면 이 팝업이 바로 열림
+       · 기본 안내는 삼성 인터넷(아이폰·아이패드는 아이폰 안내) — 하단 작은 전환 링크 1줄로 크롬·아이폰 안내 전환
+       · 이미 홈 화면 앱(PWA standalone)으로 열고 있으면 두 버튼 모두 «✅ 이미 추가되어 있어요» -->
+  <div class="ah-backdrop" id="addhome-backdrop" hidden>
+    <div class="ah-card" id="ah-card" role="dialog" aria-modal="true" aria-labelledby="ah-title" aria-describedby="ah-note">
+      <button type="button" class="ah-close" id="ah-close" aria-label="닫기">✕</button>
+      <div class="ah-head">
+        <span class="ah-title" id="ah-title">홈 화면에 추가하는 법</span>
+        <span class="ah-browser" id="ah-browser">삼성 인터넷</span>
+      </div>
+      <ol class="ah-steps" id="ah-steps" aria-live="polite"></ol>
+      <p class="ah-note" id="ah-note">아이콘을 누르면 이 화면이 바로 열려요. 설치나 가입은 없어요.</p>
+      <button type="button" class="ah-ok" id="ah-ok">다 했어요</button>
+      <div class="ah-switch" id="ah-switch">
+        <span class="ah-switch-prefix">다른 브라우저 안내:</span>
+        <button type="button" class="ah-switchlink" data-guide="chrome">크롬</button>
+        <span class="ah-sep" aria-hidden="true">·</span>
+        <button type="button" class="ah-switchlink" data-guide="iphone">아이폰</button>
       </div>
     </div>
   </div>
