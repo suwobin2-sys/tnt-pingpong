@@ -855,6 +855,8 @@
     }
     box.innerHTML = list.map(function (c) {
       var isMe = !!(me && c.name === me.name);
+      // 2026-12-29 v16: 내 예정 카드(isMe)의 «바꾸기»·«취소» 버튼(.cacts)을 아래 별도 줄에서
+      //   .crow 줄 안 «곧»(.crel) 오른쪽 끝으로 옮김 — 클래스·data-cact 이름은 그대로(이벤트 위임 유지)
       return '<div class="citem' + (isMe ? ' mine' : '') + '" data-name="' + esc(c.name) + '">' +
         '<span class="cdot" aria-hidden="true"></span>' +
         '<div class="cmain">' +
@@ -863,13 +865,13 @@
             (isMe ? '<span class="me-em">나</span>' : '') +
             '<span class="cat">' + esc(hm(c.at)) + '</span>' +
             '<span class="crel">' + esc(comingRel(c.at, now)) + '</span>' +
+            (isMe ? '<div class="cacts">' +
+              '<button type="button" class="cact" data-cact="edit">바꾸기</button>' +
+              '<button type="button" class="cact cact-cancel" data-cact="cancel">취소</button>' +
+            '</div>' : '') +
           '</div>' +
           (c.note ? '<div class="cnote">' + esc(c.note) + '</div>' : '') +
           '<div class="cts">' + esc(hm(c.ts)) + ' 남김</div>' +
-          (isMe ? '<div class="cacts">' +
-            '<button type="button" class="cact" data-cact="edit">바꾸기</button>' +
-            '<button type="button" class="cact cact-cancel" data-cact="cancel">취소</button>' +
-          '</div>' : '') +
         '</div>' +
       '</div>';
     }).join('');
