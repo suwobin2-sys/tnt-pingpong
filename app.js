@@ -57,12 +57,17 @@
            지금 탁구장 안(오늘 태그 홀수 개)만 막음 — «지금 탁구장에서 운동 중이세요…» 토스트(버튼 클릭·already_present 공통)
        · «곧 올 회원» 자동 제외 5가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
            ③ 예정을 남긴 시각(ts) 뒤에 새 태그를 찍으면(오전 옛 태그 tagTs <= ts 는 방해하지 않음) ④ 본인이 취소하면
-           ⑤ 예정 시각(at)이 지나면 — 출석을 안 했어도 도착 예정 시간이 지나면 명단에서 자동 삭제 (v18 2026-12-30)
+           ⑤ 예정 시각(at)이 지나면 — 출석을 안 했어도 도착 예정 시간이 지나면 명단에서 자동 삭제 (v19 2026-12-30)
            — activeComing() 이 매번 계산하고 서버 state.coming 도 같은 기준으로 걸러 줌 (ts 없는 항목은 예정시각 at 으로 폴백)
        · 안 본 예정 알림: localStorage TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각)
            앱을 다시 열 때 · 30초 자동 갱신 때 · 화면을 새로고침할 때 처음 보는 예정(내 것 제외)이 있으면
            화면 맨 위 배너(«홍길동 님이 30분 뒤에 온다고 남겼어요!» + «곧 올 회원 N명») + «딩동» 2음 차임벨(Web Audio)
            브라우저가 자동재생을 막으면 첫 터치(pointerdown·touchstart·keydown) 순간 울림 · 본인 예정은 조용히 «본 것» 처리
+   - 가로 끌기 잠금 (2026-12-30 · v19): v18 의 CSS(overflow-x: hidden · touch-action · overscroll-behavior: none)가 삼성 인터넷에서
+       세로 스크롤을 막고 화면을 가로로 밀린 채 굳게 만들어, CSS 는 v17 그대로(overflow-x: clip · overscroll-behavior-x: none)로 되돌리고
+       가로 끌기만 자바스크립트로 막는다 — touchstart(passive) · touchmove(passive:false) · touchend(passive) 에서
+       손가락 1개가 가로로 기울면(|dx| > |dy|, |dx| > 6px) touchmove 취소 · 가로 스크롤 상자 안 터치와 핀치줌은 건너뜀 ·
+       로드·pageshow·resize·orientationchange 때 scrollX > 0 이면 scrollTo(0, scrollY) 로 가로 오프셋만 0 으로
    - «📲 홈 화면에 추가» 버튼 2곳 + «홈 화면에 추가하는 법» 3단계 안내 팝업 (2026-12-29 · v15):
        · #screen-start «시작하기» 아래(#btn-addhome-start) · #screen-status 맨 아래(#btn-addhome-status)
        · beforeinstallprompt 설치 안내를 잡아 두었으면 누를 때 바로 설치 프롬프트, 없으면 3단계 안내 팝업이 바로 열림
@@ -408,7 +413,7 @@
   //  · 데모 모드: 이 브라우저 localStorage(TNT_COMING)에 같은 모양으로 저장
   //  · «곧 올 회원» 자동 제외 5가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
   //      ③ 예정 남긴 시각(ts) 뒤에 새 태그(tagTs > ts) ④ 본인이 취소하면. 오전 옛 태그(tagTs <= ts)는 오후 예정을 지우지 않음
-  //      ⑤ 예정 시각(at)이 지나면(now >= at) — 출석을 안 했어도 자동 삭제 (v18 2026-12-30)
+  //      ⑤ 예정 시각(at)이 지나면(now >= at) — 출석을 안 했어도 자동 삭제 (v19 2026-12-30)
   //  · ts 가 없는 항목은 0 이 아니라 예정시각(at)으로 안전 폴백 (0 이면 오늘 태그가 모두 «나중»이 되어 잘못 걸러짐)
   //  · 안 본 예정 알림: TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각) — 다시 열 때·30초 갱신 때 배너+«딩동»
   function normalizeComing(list) {
@@ -441,7 +446,7 @@
   //   ② 지금 탁구장 안(오늘 태그 홀수 개 = 마지막 태그가 입실인 «지금 운동 중»)이면
   //   ③ 예정을 남긴 시각(ts) 뒤에 새 태그를 찍었으면 (tagTs > ts) — 오전에 찍은 옛 태그(tagTs <= ts)는 오후에 남긴 예정을 지우지 않음
   //   ④ 본인이 취소하면 (comingCancel 로 줄 자체가 지워져 이 함수에 들어오지 않음)
-  //   ⑤ 예정 시각(at)이 지나면 (now >= at) — 출석을 안 했어도 도착 예정 시간이 지나면 명단에서 자동 삭제 (v18 2026-12-30)
+  //   ⑤ 예정 시각(at)이 지나면 (now >= at) — 출석을 안 했어도 도착 예정 시간이 지나면 명단에서 자동 삭제 (v19 2026-12-30)
   //   · 다녀간 회원(오늘 태그 짝수 개 · 모두 ts 이전)의 예정은 그대로 표시
   //   · ts 가 없는 예전 항목은 예정시각(at)으로 폴백 (0 으로 두면 오늘 태그가 모두 tagTs > ts 가 되어 잘못 제외됨)
   //   · 이 함수 하나를 renderComing(카드 숫자·명단·«내 예정 바꾸기» 라벨) · myComingEntry(바꾸기 시트) ·
@@ -462,7 +467,7 @@
       for (var i = 0; i < todayTags.length; i++) {
         if (todayTags[i] > since) return;                 // ③ 예정을 남긴 뒤에 새 태그를 찍었으면 자동 제외
       }
-      if (now >= c.at) return;                            // ⑤ 도착 예정 시각이 지나면 자동 제외 (출석을 안 했어도 — v18 2026-12-30)
+      if (now >= c.at) return;                            // ⑤ 도착 예정 시각이 지나면 자동 제외 (출석을 안 했어도 — v19 2026-12-30)
       out.push(c);
     });
     out.sort(function (a, b) { return (a.at - b.at) || (a.ts - b.ts) || a.name.localeCompare(b.name, 'ko'); });
@@ -514,7 +519,7 @@
   function evaluateComingAlerts() {
     var now = Date.now();
     var list = activeComing(now);
-    if (!list.length) { hideComingBanner(); return; }  // 2026-12-30 v18: 예정이 하나도 없으면(예정 시각이 지나 빠진 경우 포함) 맨 위 배너도 내림
+    if (!list.length) { hideComingBanner(); return; }  // 2026-12-30 v19: 예정이 하나도 없으면(예정 시각이 지나 빠진 경우 포함) 맨 위 배너도 내림
     var seen = loadComingSeen();
     var fresh = [], own = [];
     list.forEach(function (c) {
@@ -2671,8 +2676,59 @@
     openAddHomeGuide(defaultAddHomeGuide(), btn);
   }
 
+  // ---------------------------------------------------------------- 가로 끌기 잠금 (2026-12-30 v19)
+  //  v18 에서 CSS(overflow-x: hidden · touch-action: pan-y pinch-zoom · overscroll-behavior: none)로 가로 끌기를 막았다가
+  //  삼성 인터넷에서 세로 스크롤이 막히고 화면이 가로로 밀린 상태로 굳는 문제가 생겨, CSS 는 v17 그대로
+  //  (overflow-x: clip · overscroll-behavior-x: none)로 되돌리고 가로 끌기만 자바스크립트로 막는다
+  //   · 손가락 1개가 가로로 기울면(|dx| > |dy| 이고 |dx| > 6px) 그 touchmove 를 취소(e.preventDefault) — 세로 스크롤·탭은 그대로
+  //   · 가로로 스크롤되는 상자(overflow-x: auto/scroll 이고 scrollWidth > clientWidth + 1 — reduced-motion 의 .ticker-view 등)
+  //     안에서 시작한 터치는 건너뜀 · 손가락이 2개 이상(핀치줌)이면 건너뜀
+  //   · 화면이 이미 가로로 밀려 있으면(scrollX > 0) 로드·pageshow·resize·orientationchange 때 가로 오프셋만 0 으로 되돌림(세로 위치 유지)
+  var DRAG_LOCK_PX = 6;              // 가로 끌기로 보는 최소 가로 이동(px)
+  var dragStart = { id: null, x: 0, y: 0, skip: false };
+
+  function inHScrollBox(el) {
+    while (el && el.nodeType === 1 && el !== document.documentElement) {
+      var ox = '';
+      try { ox = window.getComputedStyle(el).overflowX; } catch (e) {}
+      if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1) return true;
+      el = el.parentElement;
+    }
+    return false;
+  }
+  function onDragStart(e) {
+    if (e.touches.length !== 1) { dragStart.id = null; dragStart.skip = true; return; }   // 손가락 2개 이상 = 핀치줌 → 건너뜀
+    var t = e.touches[0];
+    dragStart.id = t.identifier; dragStart.x = t.clientX; dragStart.y = t.clientY;
+    dragStart.skip = inHScrollBox(e.target);
+  }
+  function onDragMove(e) {
+    if (e.touches.length !== 1 || dragStart.id === null || dragStart.skip) return;
+    var t = e.touches[0];
+    if (t.identifier !== dragStart.id) return;
+    var dx = t.clientX - dragStart.x, dy = t.clientY - dragStart.y;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > DRAG_LOCK_PX && e.cancelable) e.preventDefault();   // 가로 기울임 취소
+  }
+  function onDragEnd(e) {
+    if (e.touches.length === 0) { dragStart.id = null; dragStart.skip = false; }
+  }
+  function resetScrollX() {
+    if (window.scrollX) window.scrollTo(0, window.scrollY);   // 가로로 밀린 화면을 제자리로 (세로 위치 유지)
+  }
+  function bindDragLock() {
+    document.addEventListener('touchstart', onDragStart, { passive: true });
+    document.addEventListener('touchmove', onDragMove, { passive: false });
+    document.addEventListener('touchend', onDragEnd, { passive: true });
+    document.addEventListener('touchcancel', onDragEnd, { passive: true });
+    resetScrollX();
+    window.addEventListener('pageshow', resetScrollX);
+    window.addEventListener('resize', resetScrollX);
+    window.addEventListener('orientationchange', resetScrollX);
+  }
+
   // ---------------------------------------------------------------- 이벤트 묶기
   function bindEvents() {
+    bindDragLock();   // 2026-12-30 v19: 가로 끌기 잠금(JS) + 가로로 밀린 화면 제자리
     $('#start-form').addEventListener('submit', onStartSubmit);
     // 이름 칸에서 Enter → 비밀번호 4자리 칸으로 (비밀번호 칸에서 Enter → 서버 전송/제출)
     $('#in-name').addEventListener('keydown', function (e) {
