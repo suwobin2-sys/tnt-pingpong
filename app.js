@@ -55,8 +55,9 @@
            데모 모드(?demo=1)는 이 브라우저 localStorage(TNT_COMING)에 같은 모양으로 저장
        · «오늘 갈게요» 허용 범위(2026-12-28 저녁 수정): 오늘 태그 0개(아직 안 온 회원) + 짝수 개(오전에 다녀간 회원) 모두 허용
            지금 탁구장 안(오늘 태그 홀수 개)만 막음 — «지금 탁구장에서 운동 중이세요…» 토스트(버튼 클릭·already_present 공통)
-       · «곧 올 회원» 자동 제외 4가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
+       · «곧 올 회원» 자동 제외 5가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
            ③ 예정을 남긴 시각(ts) 뒤에 새 태그를 찍으면(오전 옛 태그 tagTs <= ts 는 방해하지 않음) ④ 본인이 취소하면
+           ⑤ 예정 시각(at)이 지나면 — 출석을 안 했어도 도착 예정 시간이 지나면 명단에서 자동 삭제 (v18 2026-12-30)
            — activeComing() 이 매번 계산하고 서버 state.coming 도 같은 기준으로 걸러 줌 (ts 없는 항목은 예정시각 at 으로 폴백)
        · 안 본 예정 알림: localStorage TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각)
            앱을 다시 열 때 · 30초 자동 갱신 때 · 화면을 새로고침할 때 처음 보는 예정(내 것 제외)이 있으면
@@ -405,8 +406,9 @@
   // ---------------------------------------------------------------- «오늘 갈게요» (곧 올 회원) — 2026-12-28
   //  · 서버 모드: action=state 의 coming([{id,name,at,note,ts}]) · 저장 action=coming · 취소 action=comingCancel
   //  · 데모 모드: 이 브라우저 localStorage(TNT_COMING)에 같은 모양으로 저장
-  //  · «곧 올 회원» 자동 제외 4가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
+  //  · «곧 올 회원» 자동 제외 5가지: ① 자정이 지나 어제 예정이 되면 ② 지금 탁구장 안(오늘 태그 홀수 개)
   //      ③ 예정 남긴 시각(ts) 뒤에 새 태그(tagTs > ts) ④ 본인이 취소하면. 오전 옛 태그(tagTs <= ts)는 오후 예정을 지우지 않음
+  //      ⑤ 예정 시각(at)이 지나면(now >= at) — 출석을 안 했어도 자동 삭제 (v18 2026-12-30)
   //  · ts 가 없는 항목은 0 이 아니라 예정시각(at)으로 안전 폴백 (0 이면 오늘 태그가 모두 «나중»이 되어 잘못 걸러짐)
   //  · 안 본 예정 알림: TNT_COMING_SEEN_IDS(본 예정 id) · TNT_COMING_SEEN_TS(마지막 남긴시각) — 다시 열 때·30초 갱신 때 배너+«딩동»
   function normalizeComing(list) {
@@ -434,12 +436,16 @@
   }
   function saveDemoComing(rows) { storeSet(LS_COMING, JSON.stringify(normalizeComing(rows))); }
 
-  // 지금 «곧 올 회원»으로 보여 줄 예정 — 오늘 것 · 아래 3가지에 해당하면 제외 · 도착 예정 시간 순
+  // 지금 «곧 올 회원»으로 보여 줄 예정 — 오늘 것 · 아래 조건에 해당하면 제외 · 도착 예정 시간 순
   //   ① 자정이 지나 어제 예정이 되면
   //   ② 지금 탁구장 안(오늘 태그 홀수 개 = 마지막 태그가 입실인 «지금 운동 중»)이면
   //   ③ 예정을 남긴 시각(ts) 뒤에 새 태그를 찍었으면 (tagTs > ts) — 오전에 찍은 옛 태그(tagTs <= ts)는 오후에 남긴 예정을 지우지 않음
+  //   ④ 본인이 취소하면 (comingCancel 로 줄 자체가 지워져 이 함수에 들어오지 않음)
+  //   ⑤ 예정 시각(at)이 지나면 (now >= at) — 출석을 안 했어도 도착 예정 시간이 지나면 명단에서 자동 삭제 (v18 2026-12-30)
   //   · 다녀간 회원(오늘 태그 짝수 개 · 모두 ts 이전)의 예정은 그대로 표시
   //   · ts 가 없는 예전 항목은 예정시각(at)으로 폴백 (0 으로 두면 오늘 태그가 모두 tagTs > ts 가 되어 잘못 제외됨)
+  //   · 이 함수 하나를 renderComing(카드 숫자·명단·«내 예정 바꾸기» 라벨) · myComingEntry(바꾸기 시트) ·
+  //     evaluateComingAlerts(맨 위 배너·«딩동») · TNT.coming/myComing 검수 함수가 모두 함께 쓴다
   function activeComing(now) {
     now = now || Date.now();
     var today = dayKey(now);
@@ -456,6 +462,7 @@
       for (var i = 0; i < todayTags.length; i++) {
         if (todayTags[i] > since) return;                 // ③ 예정을 남긴 뒤에 새 태그를 찍었으면 자동 제외
       }
+      if (now >= c.at) return;                            // ⑤ 도착 예정 시각이 지나면 자동 제외 (출석을 안 했어도 — v18 2026-12-30)
       out.push(c);
     });
     out.sort(function (a, b) { return (a.at - b.at) || (a.ts - b.ts) || a.name.localeCompare(b.name, 'ko'); });
@@ -507,7 +514,7 @@
   function evaluateComingAlerts() {
     var now = Date.now();
     var list = activeComing(now);
-    if (!list.length) return;
+    if (!list.length) { hideComingBanner(); return; }  // 2026-12-30 v18: 예정이 하나도 없으면(예정 시각이 지나 빠진 경우 포함) 맨 위 배너도 내림
     var seen = loadComingSeen();
     var fresh = [], own = [];
     list.forEach(function (c) {

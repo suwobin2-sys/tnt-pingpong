@@ -34,9 +34,13 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-/* 2026-12-30 v17: 화면 전체가 좌우로 밀리지 않게 가로 흔들림 잠금 — overflow-x: clip 은 가로 스크롤 상자를 만들지 않아
-   position: sticky 와 공지 띠(.ticker-view, 자체 overflow: hidden 의 가로 흐름)를 막지 않는다 */
-html, body { margin: 0; padding: 0; overflow-x: clip; overscroll-behavior-x: none; }
+/* 2026-12-30 v18: 가로 끌기 잠금 — 삼성 인터넷에서 손가락으로 좌우로 끌면 화면이 옆으로 밀리던 문제 (v17 overflow-x: clip 만으로는 부족)
+   세 겹으로 막는다:
+   ① overflow-x: hidden — clip 은 삼성 인터넷이 가로 끌기를 막지 못해 hidden 으로 (이 앱에 position: sticky 요소 0건이라 스크롤 상자 돼도 안전)
+   ② touch-action: pan-y pinch-zoom — 손가락 가로 끌기를 막고 세로 스크롤·탭·핀치줌은 유지 (pan-y 만 적으면 크롬·삼성 인터넷이 핀치줌까지 막아 pinch-zoom 을 함께 적음)
+   ③ overscroll-behavior: none — 당겨서 새로고침·고무줄 튐 방지 (가로·세로 모두)
+   공지 띠(.ticker-view)는 자체 overflow: hidden 상자 안에서 흐르므로 그대로다 */
+html, body { margin: 0; padding: 0; overflow-x: hidden; overscroll-behavior: none; touch-action: pan-y pinch-zoom; }
 html { background: #F1E5D2; }
 body {
   font-family: 'Pretendard', 'Noto Sans CJK KR', 'Apple SD Gothic Neo', system-ui, sans-serif;
@@ -143,7 +147,8 @@ input { font: inherit; letter-spacing: inherit; }
 @keyframes ticker-flow { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) {
   .ticker-track { animation: none !important; }
-  .ticker-view { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  /* 2026-12-30 v18: 애니메이션을 끈 경우에만 공지 띠가 가로로 스크롤되므로 그 안에서만 가로 끌기(pan-x)를 허용 — 세로 스크롤(pan-y)도 함께 */
+  .ticker-view { overflow-x: auto; -webkit-mask-image: none; mask-image: none; touch-action: pan-x pan-y; }
 }
 
 /* =========================================================================
