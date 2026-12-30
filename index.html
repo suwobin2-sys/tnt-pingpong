@@ -438,7 +438,7 @@
   </div>
 
   <!-- ================= 2026-12-28: «🙋 오늘 갈게요» 입력 시트 =================
-       시간 선택 4개: 곧 출발 · 30분 뒤 · 1시간 뒤 · 직접 시간 선택(시:분)
+       시간 선택 4개: 10분 뒤 · 30분 뒤 · 1시간 뒤 · 직접 시간 선택(시:분)   (2026-12-30 v17: 첫 칸 «10분 뒤» = 지금+10분)
        한마디(비워도 됨 · 최대 40자) · 이미 남긴 예정이 있으면 그 값으로 채워지고 «예정 취소» 버튼이 보임 -->
   <div class="sheet-backdrop" id="coming-backdrop" hidden>
     <div class="sheet coming-sheet" role="dialog" aria-modal="true" aria-labelledby="coming-title">
@@ -450,7 +450,7 @@
 
       <div class="csec"><span>언제 오세요?</span></div>
       <div class="ctimechips" role="group" aria-label="예정 시각">
-        <button type="button" class="ctimechip" data-cmode="now" aria-pressed="false">곧 출발</button>
+        <button type="button" class="ctimechip" data-cmode="10" aria-pressed="false">10분 뒤</button>
         <button type="button" class="ctimechip" data-cmode="30" aria-pressed="false">30분 뒤</button>
         <button type="button" class="ctimechip" data-cmode="60" aria-pressed="false">1시간 뒤</button>
         <button type="button" class="ctimechip" data-cmode="pick" aria-pressed="false">직접 시간 선택</button>

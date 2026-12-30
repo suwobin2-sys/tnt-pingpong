@@ -48,7 +48,7 @@
    - «🙋 오늘 갈게요» · «곧 올 회원» 카드 · 알림 배너·«딩동» (2026-12-28 · v14):
        · #status 카드 4개(① 전체 회원 → ② 다녀간 회원 → ③ 지금 운동 중 → ④ 곧 올 회원) 맨 밑에 «🙋 오늘 갈게요» 버튼 → 입력 시트
        · ③·④ 카드는 기본 펼침(aria-expanded="true") — 카드를 누르면 아래 명단(#st-pills · #coming-list)이 접힘/펼침
-           시간 선택: 곧 출발 · 30분 뒤 · 1시간 뒤 · 직접 시간 선택(시:분)  /  한마디(비워도 됨, 최대 40자)
+           시간 선택: 10분 뒤 · 30분 뒤 · 1시간 뒤 · 직접 시간 선택(시:분)  /  한마디(비워도 됨, 최대 40자)   (v17: 첫 칸 «10분 뒤» = 지금+10분)
            이미 오늘 남긴 예정이 있으면 그 값으로 시트가 열리고 «바꾸기 저장» · «예정 취소» 버튼이 보임
        · 저장: 서버 모드 action=coming (GET name·at(예정시각 ms)·note) · 취소: action=comingCancel
            state 응답의 coming([{id,name,at,note,ts}])을 SERVER.coming 에 담고, 없으면(구버전 서버) 빈 배열
@@ -221,7 +221,7 @@
   var lastSoundType = null;  // 이번 태그에서 낼 소리 종류 — 'in' | 'out' | null(중복·없음)
   var openedFromRegQr = false; // 1번(주황) 등록용 QR(?reg=1)로 열렸는지 (2026-12-27)
   // 2026-12-28: «오늘 갈게요» 시트 · «곧 올 회원» 알림 배너 · «딩동»
-  var comingSel = null;        // 시트에서 고른 시간 방식: 'now' | '30' | '60' | 'pick' | null
+  var comingSel = null;        // 시트에서 고른 시간 방식: '10' | '30' | '60' | 'pick' | null   (v17: '10' = 10분 뒤 = 지금+10분)
   var comingBusy = false;      // 저장/취소 서버 응답을 기다리는 중 (버튼 잠금)
   var comingOpener = null;     // 시트를 연 버튼 (닫으면 초점을 돌려놓음)
   var comingBannerTimer = null; // 배너 자동 숨김 타이머(9초)
@@ -688,7 +688,7 @@
   // 고른 시간 → 예정 시각(ms). 안 골랐거나 직접 시간이 비면 NaN
   function comingAtFromForm() {
     var now = Date.now();
-    if (comingSel === 'now') return now;
+    if (comingSel === '10') return now + 10 * 60000;   // 2026-12-30 v17: «10분 뒤» 칩 = 지금 + 10분
     if (comingSel === '30') return now + 30 * 60000;
     if (comingSel === '60') return now + 60 * 60000;
     if (comingSel === 'pick') {
@@ -855,23 +855,24 @@
     }
     box.innerHTML = list.map(function (c) {
       var isMe = !!(me && c.name === me.name);
-      // 2026-12-29 v16: 내 예정 카드(isMe)의 «바꾸기»·«취소» 버튼(.cacts)을 아래 별도 줄에서
-      //   .crow 줄 안 «곧»(.crel) 오른쪽 끝으로 옮김 — 클래스·data-cact 이름은 그대로(이벤트 위임 유지)
+      // 2026-12-30 v17: 카드 세로 길이 축소 ① «HH:MM 남김»(.cts) 줄 삭제
+      //   ② 남은 분 배지(.crel) → «도착 예정» 작은 글씨 (모든 곧 올 회원 카드 공통)
+      //   ③ 초록 점(.cdot)을 .crow 안 이름 앞으로 옮겨 이름·시간 줄과 세로 정중앙 (한마디 메모가 있어도 점은 이름 줄에 붙음)
+      //   — 바꾸기·취소 버튼(.cacts)은 v16 그대로 .crow 오른쪽 끝(클래스·data-cact 이름 유지, 이벤트 위임 그대로)
       return '<div class="citem' + (isMe ? ' mine' : '') + '" data-name="' + esc(c.name) + '">' +
-        '<span class="cdot" aria-hidden="true"></span>' +
         '<div class="cmain">' +
           '<div class="crow">' +
+            '<span class="cdot" aria-hidden="true"></span>' +
             '<span class="cname">' + esc(c.name) + '</span>' +
             (isMe ? '<span class="me-em">나</span>' : '') +
             '<span class="cat">' + esc(hm(c.at)) + '</span>' +
-            '<span class="crel">' + esc(comingRel(c.at, now)) + '</span>' +
+            '<span class="crel">도착 예정</span>' +
             (isMe ? '<div class="cacts">' +
               '<button type="button" class="cact" data-cact="edit">바꾸기</button>' +
               '<button type="button" class="cact cact-cancel" data-cact="cancel">취소</button>' +
             '</div>' : '') +
           '</div>' +
           (c.note ? '<div class="cnote">' + esc(c.note) + '</div>' : '') +
-          '<div class="cts">' + esc(hm(c.ts)) + ' 남김</div>' +
         '</div>' +
       '</div>';
     }).join('');
