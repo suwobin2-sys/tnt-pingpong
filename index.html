@@ -336,11 +336,13 @@
       <div class="filters">
         <div class="frow">
           <span class="fl">기간</span>
-          <div class="fchips" role="group" aria-label="기간">
+          <div class="fchips periodchips" role="group" aria-label="기간">
             <button type="button" class="fchip" data-period="today" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>오늘</button>
             <button type="button" class="fchip" data-period="week" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>이번 주</button>
             <button type="button" class="fchip sel" data-period="month" aria-pressed="true"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>이번 달</button>
             <button type="button" class="fchip" data-period="year" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>올해</button>
+            <!-- 2026-12-31 v21: «직접 입력» — 누르면 #rank-custom-backdrop 팝업에서 시작일·종료일을 받아 조회 (기존 .fchip + 체크 SVG 스타일 그대로) -->
+            <button type="button" class="fchip" data-period="custom" aria-pressed="false"><svg class="ck" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#FFFFFF"/><path d="M8 15.5 l5 5 9 -11" stroke="#B93E0B" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>직접 입력</button>
           </div>
         </div>
         <div class="frow">
@@ -566,6 +568,31 @@
       </div>
       <p class="ah-added-text" id="ah-added-text">홈 화면 아이콘을 눌러 바로 열어 쓰고 계십니다.</p>
       <button type="button" class="ah-ok" id="ah-added-ok">확인</button>
+    </div>
+  </div>
+
+  <!-- ================= 2026-12-31 v21: 이용 순위 «기간 직접 입력» 팝업 =================
+       여는 곳: #rank 기간 줄 «직접 입력» 칩(.fchip[data-period="custom"]) — app.js openRankCustom()
+       · .ah-backdrop / .ah-card / .ah-close / .ah-head / .ah-title 스타일 재사용
+       · 시작일·종료일(date) · 잘못 입력하면 #rank-custom-err 안내(닫지 않음) · 버튼 «취소»·«조회» + 우상단 ✕
+       · 닫기 4가지(취소 · ✕ · 바깥 · Esc) · 닫으면 «직접 입력» 칩으로 초점 복귀 -->
+  <div class="ah-backdrop" id="rank-custom-backdrop" hidden>
+    <div class="ah-card rc-card" id="rank-custom-card" role="dialog" aria-modal="true" aria-labelledby="rank-custom-title">
+      <button type="button" class="ah-close" id="rank-custom-close" aria-label="닫기">✕</button>
+      <div class="ah-head">
+        <span class="ah-title" id="rank-custom-title">기간 직접 입력</span>
+      </div>
+      <div class="rc-form">
+        <label class="rc-lab" for="rank-custom-from">시작일</label>
+        <input class="rc-date" id="rank-custom-from" type="date" aria-label="시작일">
+        <label class="rc-lab" for="rank-custom-to">종료일</label>
+        <input class="rc-date" id="rank-custom-to" type="date" aria-label="종료일">
+      </div>
+      <p class="rc-err" id="rank-custom-err" role="alert" hidden></p>
+      <div class="rc-row">
+        <button type="button" class="rc-btn rc-cancel" id="rank-custom-cancel">취소</button>
+        <button type="button" class="rc-btn rc-ok" id="rank-custom-ok">조회</button>
+      </div>
     </div>
   </div>
 

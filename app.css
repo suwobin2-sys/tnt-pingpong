@@ -906,3 +906,39 @@ body.ah-open { overflow: hidden; }
   .ah-added-text { font-size: 16px; }
   .addhome-start { font-size: 16px; }
 }
+
+/* =========================================================================
+   2026-12-31 v21: 이용 순위 «기간 직접 입력» — 기간 칩 5개(오늘·이번 주·이번 달·올해·직접 입력) + 입력 팝업
+   - 360·390·412px 어디에서도 버튼 5개가 잘리거나 가로로 넘치지 않도록,
+     칩 폭을 내용에 맞추고(flex: 1 1 auto · min-width: max-content) 자리가 모자라면 둘째 줄로 깔끔하게 내려간다
+   - «기준» 줄(.fchips:not(.periodchips)) 규칙은 손대지 않음
+   ========================================================================= */
+.periodchips { flex-wrap: wrap; }
+.periodchips .fchip { flex: 1 1 auto; min-width: max-content; padding: 0 4px; }
+
+/* «기간 직접 입력» 팝업 — .ah-backdrop / .ah-card / .ah-close / .ah-head / .ah-title 스타일 재사용 */
+.rc-form { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+.rc-lab { font-size: 13px; font-weight: 800; color: var(--muted); padding-left: 2px; }
+.rc-lab + .rc-date { margin-bottom: 6px; }
+.rc-date {
+  display: block; width: 100%; max-width: 100%; box-sizing: border-box;
+  height: 50px; min-height: 50px; padding: 0 12px; margin: 0;
+  border: 1.5px solid var(--input-line); border-radius: 12px; background: var(--input-bg);
+  color: var(--ink); font-size: 17px; font-weight: 800; letter-spacing: 0; line-height: 1.2;
+  -webkit-appearance: none; appearance: none; touch-action: manipulation;
+}
+.rc-date:focus { border-color: var(--teal-2); background: #FFFFFF; }
+.rc-err { margin: 10px 2px 0; font-size: 13.5px; font-weight: 800; color: #C81E1E; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.rc-row { display: flex; gap: 8px; margin-top: 14px; }
+.rc-btn { flex: 1; height: 52px; border-radius: 14px; font-size: 18px; font-weight: 900; letter-spacing: -0.01em; touch-action: manipulation; }
+.rc-btn:active { transform: translateY(2px); }
+.rc-cancel { background: #FFF3E2; border: 1.5px solid var(--line); color: var(--ink); }
+.rc-ok { background: linear-gradient(180deg, #CC470C 0%, #B93E0B 100%); color: #FFFFFF; box-shadow: 0 4px 0 #8E2F08, 0 10px 18px rgba(204,71,12,.24); }
+@media (max-width: 374px) {
+  .rc-date { font-size: 16px; }
+  .rc-btn { font-size: 17px; }
+}
+
+/* «기간 직접 입력» 결과 0건·데모 안내 — 빈 표 대신(tablecard 의 .thead 숨김) 안내 문구 한 줄 */
+.tablecard.rank-empty-mode .thead { display: none; }
+.rank-empty { padding: 26px 12px; text-align: center; font-size: 14.5px; font-weight: 800; color: var(--muted); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }

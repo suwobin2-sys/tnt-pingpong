@@ -215,7 +215,7 @@
   var tagStore = loadTags();
   var noticeItems = loadNotices();     // [{id, text, ts}] — 서버 모드: «공지» 시트 값 · 데모: 예시 3줄
   var notices = noticeItems.map(function (n) { return n.text; });   // 전광판에 흐르는 글자
-  var rankSel = { period: 'month', crit: 'count' };
+  var rankSel = { period: 'month', crit: 'count', from: '', to: '' };   // 2026-12-31 v21: period 'custom' 일 때 from·to = «YYYY-MM-DD»(한국시간)
   var histTab = 'day';       // 내 출석 기록 기간 탭: 'day' | 'week' | 'month' | 'year' (기본 일별)
   var histFrom = 'tag';      // 내 출석 기록에서 «돌아가기»로 갈 화면: 'tag' | 'status'
   // 2026-12-28 v14: 카드 명단 펼침 상태 — all · left 는 기본 접힘, current(지금 운동 중 명단)·coming(곧 올 회원 명단)은 기본 펼침
@@ -1751,6 +1751,29 @@
   var CRIT_LABEL = { count: '이용 횟수', time: '이용 시간' };
   var CROWN_SVG = '<svg class="crown" viewBox="0 0 40 34" aria-hidden="true"><path d="M4 28 L1 10 L12 18 L20 3 L28 18 L39 10 L36 28 Z" fill="#F5B400" stroke="#C98F00" stroke-width="2.5" stroke-linejoin="round"/></svg>';
 
+  // 2026-12-31 v21: «기간 직접 입력» 기본값 — 한국시간(KST) 오늘을 끝으로 한 1개월치
+  //  · 시작일 = «1개월 전 같은 날»의 다음 날 (그 달에 없는 날짜는 그 달 마지막 날로 맞춤 — Date overflow 없이)
+  //    예) 2026-12-31 → 2026-12-01 ~ 2026-12-31 · 2026-03-31 → 2026-03-01 ~ 2026-03-31 · 2026-12-15 → 2026-11-16 ~ 2026-12-15
+  function defaultCustomRange(now) {
+    var KST = 9 * 3600 * 1000;
+    var t = new Date((now || Date.now()) + KST);
+    var y = t.getUTCFullYear(), m = t.getUTCMonth() + 1, d = t.getUTCDate();
+    var py = (m === 1) ? y - 1 : y, pm = (m === 1) ? 12 : m - 1;      // 1개월 전 달
+    var lastDay = new Date(Date.UTC(py, pm, 0)).getUTCDate();         // 그 달의 마지막 날 (예: 11월 → 30 · 2월 → 28/29)
+    var prevDay = Math.min(d, lastDay);                               // «1개월 전 같은 날» (없으면 그 달 마지막 날)
+    var f = new Date(Date.UTC(py, pm - 1, prevDay) + 86400000);       // 그 다음 날 = 시작일
+    return {
+      from: f.getUTCFullYear() + '-' + pad2(f.getUTCMonth() + 1) + '-' + pad2(f.getUTCDate()),
+      to: y + '-' + pad2(m) + '-' + pad2(d)
+    };
+  }
+  // «YYYY-MM-DD» 글자를 한국시간 그날 00:00 의 ms 로 (날짜 모양이 아니면 NaN)
+  function kstDayStart(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+    if (!m) return NaN;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3]) - 9 * 3600 * 1000;
+  }
+
   // «오늘» 순위 — 고정 표 대신 오늘 태그의 «완성된 짝»만 세어 계산 (짝이 없는 회원은 안 넣음)
   function todayRankRows(now) {
     var today = dayKey(now || Date.now());
@@ -1763,11 +1786,19 @@
     return rows;
   }
 
-  // 기간 범위(한국시간 자정 기준, ms) — 이번 주는 월요일 시작
+  // 기간 범위(한국시간 자정 기준, ms) — 이번 주는 월요일 시작 · direct «custom» 은 rankSel.from ~ rankSel.to(다음 날 00:00 까지)
   function periodBounds(period, now) {
     var KST = 9 * 3600 * 1000;
     var t = new Date(now + KST);
     var y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
+    if (period === 'custom') {
+      var cFrom = kstDayStart(rankSel.from), cTo = kstDayStart(rankSel.to);
+      if (!(isFinite(cFrom) && isFinite(cTo) && cFrom <= cTo)) {   // 값이 없거나 잘못되면 기본 1개월치로 안전하게
+        var def = defaultCustomRange(now);
+        cFrom = kstDayStart(def.from); cTo = kstDayStart(def.to);
+      }
+      return { from: cFrom, to: cTo + 86400000 };                 // 종료일 «다음 날» 00:00 전까지 = 종료일 하루 포함
+    }
     if (period === 'today') {
       var s0 = Date.UTC(y, m, d) - KST;
       return { from: s0, to: s0 + 86400000 };
@@ -1810,6 +1841,8 @@
       rows = (period === 'today') ? todayRankRows() : serverPeriodRows(period);
     } else if (period === 'today') {
       rows = todayRankRows();
+    } else if (period === 'custom') {
+      rows = [];   // 2026-12-31 v21: 데모에는 지난 기록이 없음 → 빈 표 대신 안내 문구(renderRank)
     } else {
       var src = DEMO_RANK[period] || {};
       rows = Object.keys(src).map(function (name) {
@@ -1825,11 +1858,21 @@
     return rows.slice(0, 10);
   }
 
+  // 2026-12-31 v21: «기간 직접 입력» 결과가 0건일 때 빈 표 대신 보여 줄 안내 문구를 돌려줌 (다른 기간은 빈 문자열 = 현행 그대로)
+  function rankCustomNotice() {
+    if (rankSel.period !== 'custom') return '';
+    if (SERVER.mode !== 'server') return '직접 입력은 실제 기록에서 조회할 수 있어요';
+    return '선택한 기간에 기록이 없어요';
+  }
+
   function renderRank() {
     var rows = rankRows(rankSel.period, rankSel.crit);
     var d = new Date(Date.now());
     $('#rank-date').textContent = d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
-    $('#rank-period-label').textContent = PERIOD_LABEL[rankSel.period];
+    // 2026-12-31 v21: «직접 입력» 이면 기간 글자 대신 «YYYY-MM-DD ~ YYYY-MM-DD»
+    $('#rank-period-label').textContent = (rankSel.period === 'custom' && rankSel.from && rankSel.to)
+      ? (rankSel.from + ' ~ ' + rankSel.to)
+      : PERIOD_LABEL[rankSel.period];
     $('#rank-crit-label').textContent = CRIT_LABEL[rankSel.crit];
 
     $all('.fchip[data-period]').forEach(function (c) {
@@ -1842,6 +1885,14 @@
       c.classList.toggle('sel', on);
       c.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+
+    var notice = rows.length === 0 ? rankCustomNotice() : '';
+    var tcard = $('#rank-rows').closest('.tablecard');
+    if (tcard) tcard.classList.toggle('rank-empty-mode', !!notice);   // 안내 문구일 때는 빈 표 머리(.thead)를 숨김
+    if (notice) {
+      $('#rank-rows').innerHTML = '<div class="rank-empty" role="status">' + esc(notice) + '</div>';
+      return;
+    }
 
     $('#rank-rows').innerHTML = rows.map(function (r, i) {
       var rank = i + 1, cls = 'rrow', rk;
@@ -1863,8 +1914,63 @@
     if (!chip) return;
     var p = chip.getAttribute('data-period');
     var c = chip.getAttribute('data-crit');
+    if (p === 'custom') { openRankCustom(chip); return; }   // 2026-12-31 v21: 팝업에서 기간을 받아 «조회» 때 적용
     if (p && PERIOD_LABEL[p]) rankSel.period = p;
     if (c && CRIT_LABEL[c]) rankSel.crit = c;
+    renderRank();
+  }
+
+  // ---------------------------------------------------------------- 2026-12-31 v21: «기간 직접 입력» 팝업
+  //  · 여는 곳: #rank 기간 줄 «직접 입력» 칩(.fchip[data-period="custom"]) → openRankCustom()
+  //  · 이미 입력해 둔 기간이 있으면 그 값, 없으면 defaultCustomRange()(한국시간 오늘 포함 1개월치) 로 채움
+  //  · «조회»: 빈 값 / 시작일 > 종료일 이면 #rank-custom-err 안내를 띄우고 닫지 않음
+  //  · 닫기 4가지(취소 · ✕ · 바깥 클릭 · Esc) + 닫으면 연 버튼(«직접 입력» 칩)으로 초점 복귀
+  var rankCustomOpener = null;
+  function isRankCustomOpen() {
+    var bd = $('#rank-custom-backdrop');
+    return !!(bd && !bd.hidden);
+  }
+  function setRankCustomErr(msg) {
+    var p = $('#rank-custom-err');
+    if (!p) return;
+    if (msg) { p.textContent = msg; p.hidden = false; }
+    else { p.textContent = ''; p.hidden = true; }
+  }
+  function openRankCustom(trigger) {
+    var bd = $('#rank-custom-backdrop');
+    if (!bd) return;
+    rankCustomOpener = trigger || document.activeElement || null;
+    var hasSaved = !!(rankSel.from && rankSel.to);
+    var def = defaultCustomRange();
+    $('#rank-custom-from').value = hasSaved ? rankSel.from : def.from;
+    $('#rank-custom-to').value = hasSaved ? rankSel.to : def.to;
+    setRankCustomErr('');
+    bd.hidden = false;
+    document.body.classList.add('ah-open');
+    var f = $('#rank-custom-from');
+    if (f) { try { f.focus(); } catch (e) {} }
+  }
+  function closeRankCustom() {
+    var bd = $('#rank-custom-backdrop');
+    if (!bd || bd.hidden) return;
+    bd.hidden = true;
+    document.body.classList.remove('ah-open');
+    var f = rankCustomOpener;
+    rankCustomOpener = null;
+    if (f && f.focus && document.body.contains(f)) { try { f.focus(); } catch (e) {} }
+  }
+  function onRankCustomKey(e) {
+    if (e.key === 'Enter') { e.preventDefault(); onRankCustomSubmit(); }
+  }
+  function onRankCustomSubmit() {
+    var from = $('#rank-custom-from').value, to = $('#rank-custom-to').value;
+    if (!from || !to) { setRankCustomErr('시작일과 종료일을 모두 골라 주세요'); return; }
+    if (from > to) { setRankCustomErr('시작일이 종료일보다 늦을 수 없어요'); return; }
+    setRankCustomErr('');
+    rankSel.period = 'custom';
+    rankSel.from = from;
+    rankSel.to = to;
+    closeRankCustom();
     renderRank();
   }
 
@@ -2842,6 +2948,15 @@
     $('#screen-rank').addEventListener('click', onRankClick);
     $('#btn-rank-status').addEventListener('click', function () { go('status'); });
     $('#btn-rank-tag').addEventListener('click', function () { go('tag'); });
+    // 2026-12-31 v21: «기간 직접 입력» 팝업 — 취소 · ✕ · 바깥 클릭 닫기 · «조회» · 입력 고치면 에러 문구 지움 · Enter = 조회
+    $('#rank-custom-backdrop').addEventListener('click', function (e) { if (e.target === this) closeRankCustom(); });
+    $('#rank-custom-close').addEventListener('click', closeRankCustom);
+    $('#rank-custom-cancel').addEventListener('click', closeRankCustom);
+    $('#rank-custom-ok').addEventListener('click', onRankCustomSubmit);
+    $('#rank-custom-from').addEventListener('input', function () { setRankCustomErr(''); });
+    $('#rank-custom-to').addEventListener('input', function () { setRankCustomErr(''); });
+    $('#rank-custom-from').addEventListener('keydown', onRankCustomKey);
+    $('#rank-custom-to').addEventListener('keydown', onRankCustomKey);
 
     // 내 출석 기록 화면 (#history) — 태그 화면·현황 화면 두 곳에서 진입, 탭 4개, 돌아가기
     $('#btn-tag-history').addEventListener('click', function () { openHistory('tag'); });
@@ -2887,6 +3002,7 @@
       if (e.key === 'Escape') {
         if (!$('#addhome-backdrop').hidden) { closeAddHomeGuide(); return; }   // 2026-12-29 v15: 홈 화면 추가 안내 팝업
         if (!$('#addhome-added-backdrop').hidden) { closeAddHomeAdded(); return; }   // 2026-12-31 v20: 이미 추가됨 안내 팝업
+        if (!$('#rank-custom-backdrop').hidden) { closeRankCustom(); return; }   // 2026-12-31 v21: 기간 직접 입력 팝업
         if (!$('#admin-confirm').hidden) { closeAdminConfirm(); return; }   // 확인 창이 먼저 닫힘
         closeComingSheet();
         closeAdmin();
@@ -3025,6 +3141,20 @@
     },
     openAddHome: function (guide) { openAddHomeGuide(guide || defaultAddHomeGuide(), null); },
     closeAddHome: closeAddHomeGuide,
+    // 2026-12-31 v21: «기간 직접 입력» 검수용
+    periodBounds: periodBounds,
+    defaultCustomRange: defaultCustomRange,
+    openRankCustom: function () { openRankCustom(document.querySelector('.fchip[data-period="custom"]')); },
+    closeRankCustom: closeRankCustom,
+    rankCustom: function () {
+      return {
+        open: isRankCustomOpen(),
+        period: rankSel.period,
+        from: rankSel.from, to: rankSel.to,
+        err: $('#rank-custom-err').hidden ? '' : $('#rank-custom-err').textContent,
+        label: $('#rank-period-label').textContent
+      };
+    },
     reset: function () {
       storeRemove(LS_ME); storeRemove(LS_TAGS); storeRemove(LS_NOTICE); storeRemove(LS_STATE_OLD);
       storeRemove(LS_COMING); storeRemove(LS_COMING_SEEN_TS); storeRemove(LS_COMING_SEEN_IDS);
