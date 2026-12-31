@@ -35,8 +35,9 @@
    - v17 (2026-12-30): «곧 올 회원» 카드 슬림화(남김 줄 삭제·도착 예정·초록 점 정중앙·바꾸기/취소 버튼 슬림) · «곧 출발»→«10분 뒤» · 가로 흔들림 잠금 — index.html·app.css·app.js 새 판을 받도록 캐시 이름 올림
    - v18 (2026-12-30): «곧 올 회원» 예정 시각이 지나면 자동 삭제 (가로 끌기 CSS 잠금은 v19에서 되돌림) — app.css·app.js 새 판을 받도록 캐시 이름 올림
    - v19 (2026-12-30): 가로 끌기 잠금을 CSS(v18 overflow-x hidden·touch-action·overscroll none)에서 JS(touchmove 취소)로 바꾸고 v17 CSS로 되돌림(overflow-x clip·overscroll-behavior-x none) · 화면 가로 밀림 초기화 · «곧 올 회원» 예정 시각 지나면 자동 삭제(규칙 ⑤)는 유지 — app.css·app.js 새 판을 받도록 캐시 이름 올림
+   - v20 (2026-12-31): «홈 화면에 추가» 버튼 2곳 통일(시작 화면 «추가하기» 삭제) · 이미 추가된 사람은 확인 버튼 있는 «이미 홈 화면에 추가되어 있어요» 팝업으로 안내 · 체크표시(✅ 이미 추가되어 있어요) 제거 — index.html·app.css·app.js 새 판을 받도록 캐시 이름 올림
    ========================================================================= */
-var CACHE_VERSION = 'tnt-pingpong-v19';
+var CACHE_VERSION = 'tnt-pingpong-v20';
 
 // 캐시에 미리 넣어 둘 핵심 파일 (모두 이 폴더 기준 상대경로)
 var CORE_FILES = [

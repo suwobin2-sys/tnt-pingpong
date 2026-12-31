@@ -823,7 +823,8 @@ input { font: inherit; letter-spacing: inherit; }
    2026-12-29 v15: «📲 홈 화면에 추가» 버튼 2곳 + «홈 화면에 추가하는 법» 3단계 안내 팝업
    - 버튼 2곳: #screen-start «시작하기» 아래(#btn-addhome-start) · #screen-status 맨 아래(#btn-addhome-status)
    - 팝업: 흰 둥근 카드(가운데 정렬) — 기본 삼성 인터넷 · 크롬·아이폰은 하단 작은 전환 링크 1줄
-   - 이미 홈 화면 앱(PWA standalone)으로 열었으면 두 버튼 모두 «✅ 이미 추가되어 있어요»
+   - 2026-12-31 v20: 버튼은 추가 여부와 관계없이 늘 «📲 홈 화면에 추가» · 이미 추가된 사람은
+     확인 버튼이 있는 «이미 홈 화면에 추가되어 있어요» 팝업(.ah-card 안 .ah-added-text)으로 안내
    ========================================================================= */
 .addhome-btn {
   width: 100%; min-height: 50px; padding: 0 14px; border-radius: 15px;
@@ -835,7 +836,6 @@ input { font: inherit; letter-spacing: inherit; }
 }
 .addhome-btn .ah-ico { font-size: 19px; line-height: 1; flex: none; }
 .addhome-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #CBE7E3, 0 6px 12px rgba(12,124,118,.10); }
-.addhome-btn.is-added { background: #F3FBF9; border-color: #B9E2DD; color: #0A6B66; box-shadow: none; }
 .addhome-start { margin-top: 11px; }
 .addhome-status { min-height: 46px; font-size: 16px; border-radius: 14px; box-shadow: 0 3px 0 #CBE7E3, 0 8px 14px rgba(12,124,118,.08); }
 
@@ -877,6 +877,8 @@ body.ah-open { overflow: hidden; }
   font-size: 15.5px; font-weight: 800; line-height: 1.2; white-space: nowrap;
 }
 .ah-note { margin: 16px 0 0; font-size: 13.5px; font-weight: 600; color: #6B7B81; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+/* 2026-12-31 v20: «이미 홈 화면에 추가되어 있어요» 팝업 본문 — .ah-card · .ah-title · .ah-ok · .ah-close 스타일 재사용 */
+.ah-added-text { margin: 14px 0 0; font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .ah-ok {
   margin-top: 16px; width: 100%; height: 56px; border-radius: 15px;
   background: linear-gradient(180deg, #35A855 0%, #278C42 100%); color: #FFFFFF;
@@ -901,5 +903,6 @@ body.ah-open { overflow: hidden; }
   .ah-title { font-size: 21px; }
   .ah-steptext { font-size: 16px; }
   .ah-key { font-size: 14.5px; padding: 2px 8px; }
+  .ah-added-text { font-size: 16px; }
   .addhome-start { font-size: 16px; }
 }
